@@ -1,0 +1,104 @@
+import { request } from './http'
+import { streamReviewSse, type StreamCallbacks } from './stream'
+import type {
+  AiStatus,
+  AuthUser,
+  CaptureParseResponse,
+  CreateTaskPayload,
+  DailyReview,
+  Quadrant,
+  Task,
+  TodayTasks,
+  Trends,
+  UnstuckResponse,
+  WeeklyReview,
+} from './types'
+
+export const luminaApi = {
+  me: () => request<AuthUser>('/api/auth/me'),
+  login: (username: string, password: string) =>
+    request<AuthUser>('/api/auth/login', {
+      method: 'POST',
+      data: { username, password },
+    }),
+  register: (username: string, displayName: string, password: string) =>
+    request<AuthUser>('/api/auth/register', {
+      method: 'POST',
+      data: { username, displayName, password },
+    }),
+  startDemo: () => request<AuthUser>('/api/auth/demo', { method: 'POST' }),
+  resetDemo: () => request<void>('/api/auth/demo/reset', { method: 'POST' }),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+
+  today: () => request<TodayTasks>('/api/tasks/today'),
+  tasks: (params: { status?: string; quadrant?: Quadrant } = {}) => {
+    const query = Object.entries(params)
+      .filter(([, value]) => Boolean(value))
+      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+      .join('&')
+    return request<Task[]>(`/api/tasks${query ? `?${query}` : ''}`)
+  },
+  createTask: (payload: CreateTaskPayload) =>
+    request<Task>('/api/tasks', { method: 'POST', data: payload as unknown as Record<string, unknown> }),
+  batchCreateTasks: (items: CreateTaskPayload[]) =>
+    request<Task[]>('/api/tasks/batch', { method: 'POST', data: { items } }),
+  updateTask: (id: number, patch: Record<string, unknown>) =>
+    request<Task>(`/api/tasks/${id}`, { method: 'PATCH', data: patch }),
+  taskAction: (
+    id: number,
+    action: 'start' | 'complete' | 'cancel' | 'postpone' | 'reopen',
+  ) => request<Task>(`/api/tasks/${id}/${action}`, { method: 'POST' }),
+  deleteTask: (id: number) =>
+    request<void>(`/api/tasks/${id}`, { method: 'DELETE' }),
+
+  recordFocusSession: (payload: {
+    taskId: number | null
+    mode: 'warmup' | 'focus' | 'long'
+    plannedSeconds: number
+    actualSeconds: number
+    completed: boolean
+  }) => request<unknown>('/api/focus-sessions', { method: 'POST', data: payload }),
+
+  dailyReview: (date: string) => request<DailyReview>(`/api/reviews/${date}`),
+  saveDailyReview: (
+    date: string,
+    payload: {
+      wentWell: string | null
+      obstacles: string | null
+      tomorrowImprovement: string | null
+    },
+  ) => request<DailyReview>(`/api/reviews/${date}`, { method: 'PUT', data: payload }),
+
+  weeklyReview: (weekStart: string) =>
+    request<WeeklyReview>(`/api/reviews/weekly/${weekStart}`),
+  saveWeeklyReview: (
+    weekStart: string,
+    payload: {
+      highlights: string | null
+      blockers: string | null
+      nextWeekFocus: string | null
+    },
+  ) =>
+    request<WeeklyReview>(`/api/reviews/weekly/${weekStart}`, {
+      method: 'PUT',
+      data: payload,
+    }),
+
+  trends: (days: number) => request<Trends>(`/api/statistics/trends?days=${days}`),
+
+  aiStatus: () => request<AiStatus>('/api/ai/status'),
+  aiCaptureParse: (input: string) =>
+    request<CaptureParseResponse>('/api/ai/capture-parse', {
+      method: 'POST',
+      data: { input },
+    }),
+  aiUnstuck: (taskId: number, userNote?: string) =>
+    request<UnstuckResponse>(`/api/ai/tasks/${taskId}/unstuck`, {
+      method: 'POST',
+      data: { userNote: userNote ?? null },
+    }),
+  streamDailyReview: (date: string, callbacks: StreamCallbacks) =>
+    streamReviewSse('/api/ai/reviews/daily/stream', date, callbacks),
+  streamWeeklyReview: (date: string, callbacks: StreamCallbacks) =>
+    streamReviewSse('/api/ai/reviews/weekly/stream', date, callbacks),
+}

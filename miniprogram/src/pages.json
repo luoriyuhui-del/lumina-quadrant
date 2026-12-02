@@ -1,0 +1,58 @@
+{
+  "easycom": {
+    "autoscan": true,
+    "custom": {
+      "^wd-(.*)": "wot-design-uni/components/wd-$1/wd-$1.vue"
+    }
+  },
+  "pages": [
+    {
+      "path": "pages/today/index",
+      "style": {
+        "navigationBarTitleText": "今日",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/quadrant/index",
+      "style": {
+        "navigationBarTitleText": "四象限",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/review/index",
+      "style": {
+        "navigationBarTitleText": "复盘",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/trends/index",
+      "style": {
+        "navigationBarTitleText": "趋势",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/login/index",
+      "style": {
+        "navigationBarTitleText": "登录",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/focus/index",
+      "style": {
+        "navigationBarTitleText": "专注计时",
+        "navigationStyle": "custom"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "Lumina Quadrant",
+    "navigationBarBackgroundColor": "#F5F6FA",
+    "backgroundColor": "#F5F6FA"
+  }
+}

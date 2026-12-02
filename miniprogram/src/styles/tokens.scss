@@ -1,0 +1,113 @@
+/* ============================================================
+   Lumina Quadrant 小程序端 · 清透 Bento 模块化设计令牌
+   与 Web 端深炭编辑部彻底解耦，专为单手触控与微信生态打造
+   ============================================================ */
+
+page,
+:root {
+  --bg-canvas: #f5f6fa;
+  --bg-card: #ffffff;
+  --bg-subtle: #eef1f7;
+  --bg-elevated: #ffffff;
+  --border-hair: rgba(15, 23, 42, 0.06);
+  --border-strong: rgba(15, 23, 42, 0.12);
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+
+  --brand: #3b6ff5;
+  --brand-soft: #eef3ff;
+  --brand-ink: #ffffff;
+
+  --success: #10b981;
+  --success-soft: #ecfdf5;
+  --warning: #f59e0b;
+  --warning-soft: #fffbeb;
+  --danger: #ef4444;
+  --danger-soft: #fef2f2;
+
+  /* 四象限 Bento 柔和语义色 */
+  --q1: #ef4444;
+  --q1-bg: #fef2f2;
+  --q1-border: rgba(239, 68, 68, 0.22);
+
+  --q2: #2563eb;
+  --q2-bg: #eff6ff;
+  --q2-border: rgba(37, 99, 235, 0.22);
+
+  --q3: #d97706;
+  --q3-bg: #fffbeb;
+  --q3-border: rgba(217, 119, 6, 0.24);
+
+  --q4: #64748b;
+  --q4-bg: #f1f5f9;
+  --q4-border: rgba(100, 116, 139, 0.22);
+
+  /* AI Soft Aurora 柔雾胶囊语言 */
+  --ai-accent: #5b5ce6;
+  --ai-surface: linear-gradient(135deg, #eef2ff 0%, #f0f9ff 100%);
+  --ai-border: rgba(91, 92, 230, 0.22);
+
+  /* 阴影与圆角 */
+  --shadow-card: 0 4px 18px rgba(15, 23, 42, 0.045);
+  --shadow-float: 0 10px 28px rgba(15, 23, 42, 0.11);
+  --shadow-brand: 0 8px 20px rgba(59, 111, 245, 0.34);
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-card: 18px;
+  --radius-sheet: 24px;
+  --radius-pill: 999px;
+
+  --tabbar-height: 64px;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
+}
+
+.theme-dark {
+  --bg-canvas: #0f1219;
+  --bg-card: #181d28;
+  --bg-subtle: #222938;
+  --bg-elevated: #1e2433;
+  --border-hair: rgba(241, 245, 249, 0.07);
+  --border-strong: rgba(241, 245, 249, 0.14);
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  --brand: #608dff;
+  --brand-soft: rgba(96, 141, 255, 0.16);
+  --brand-ink: #ffffff;
+
+  --success: #34d399;
+  --success-soft: rgba(16, 185, 129, 0.15);
+  --warning: #fbbf24;
+  --warning-soft: rgba(245, 158, 11, 0.16);
+  --danger: #f87171;
+  --danger-soft: rgba(239, 68, 68, 0.16);
+
+  --q1: #f87171;
+  --q1-bg: rgba(239, 68, 68, 0.14);
+  --q1-border: rgba(248, 113, 113, 0.28);
+
+  --q2: #60a5fa;
+  --q2-bg: rgba(59, 130, 246, 0.15);
+  --q2-border: rgba(96, 165, 250, 0.28);
+
+  --q3: #fbbf24;
+  --q3-bg: rgba(245, 158, 11, 0.15);
+  --q3-border: rgba(251, 191, 36, 0.28);
+
+  --q4: #94a3b8;
+  --q4-bg: rgba(148, 163, 184, 0.14);
+  --q4-border: rgba(148, 163, 184, 0.24);
+
+  --ai-accent: #818cf8;
+  --ai-surface: linear-gradient(135deg, rgba(99, 102, 241, 0.18) 0%, rgba(56, 189, 248, 0.12) 100%);
+  --ai-border: rgba(129, 140, 248, 0.3);
+
+  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.28);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-brand: 0 8px 22px rgba(96, 141, 255, 0.3);
+}

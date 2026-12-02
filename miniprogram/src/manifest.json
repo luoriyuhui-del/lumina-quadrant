@@ -1,0 +1,26 @@
+{
+  "name": "Lumina Quadrant",
+  "appid": "",
+  "description": "Lumina Quadrant 2.0 微信小程序端 · 清透 Bento 四象限 AI 效能工作台",
+  "versionName": "2.0.0",
+  "versionCode": "200",
+  "transformPx": false,
+  "mp-weixin": {
+    "appid": "touristappid",
+    "setting": {
+      "urlCheck": false,
+      "es6": true,
+      "postcss": true,
+      "minified": true
+    },
+    "usingComponents": true,
+    "darkmode": true
+  },
+  "h5": {
+    "title": "Lumina Quadrant · 小程序预览",
+    "router": {
+      "mode": "hash"
+    }
+  },
+  "vueVersion": "3"
+}

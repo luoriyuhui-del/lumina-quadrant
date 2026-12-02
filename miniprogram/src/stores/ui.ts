@@ -1,0 +1,85 @@
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import { luminaApi } from '@/api/lumina'
+import type { AiStatus, Quadrant, Task } from '@/api/types'
+
+const THEME_KEY = 'lumina_mp_theme'
+
+export const useUiStore = defineStore('ui', () => {
+  const dark = ref(false)
+  const captureOpen = ref(false)
+  const captureDefaultQuadrant = ref<Quadrant>('Q2')
+  const profileOpen = ref(false)
+  const stuckTask = ref<Task | null>(null)
+  const quadrantPickerTask = ref<Task | null>(null)
+  const aiStatus = ref<AiStatus | null>(null)
+
+  function hydrate() {
+    try {
+      dark.value = uni.getStorageSync(THEME_KEY) === 'dark'
+    } catch {
+      dark.value = false
+    }
+  }
+
+  function toggleDark() {
+    dark.value = !dark.value
+    try {
+      uni.setStorageSync(THEME_KEY, dark.value ? 'dark' : 'light')
+    } catch {
+      // ignore
+    }
+  }
+
+  function openCapture(quadrant: Quadrant = 'Q2') {
+    captureDefaultQuadrant.value = quadrant
+    captureOpen.value = true
+  }
+
+  function closeCapture() {
+    captureOpen.value = false
+  }
+
+  function openStuckCoach(task: Task) {
+    stuckTask.value = task
+  }
+
+  function closeStuckCoach() {
+    stuckTask.value = null
+  }
+
+  function openQuadrantPicker(task: Task) {
+    quadrantPickerTask.value = task
+  }
+
+  function closeQuadrantPicker() {
+    quadrantPickerTask.value = null
+  }
+
+  async function refreshAiStatus() {
+    try {
+      aiStatus.value = await luminaApi.aiStatus()
+    } catch {
+      // ignore
+    }
+  }
+
+  return {
+    dark,
+    captureOpen,
+    captureDefaultQuadrant,
+    profileOpen,
+    stuckTask,
+    quadrantPickerTask,
+    aiStatus,
+    hydrate,
+    toggleDark,
+    openCapture,
+    closeCapture,
+    openStuckCoach,
+    closeStuckCoach,
+    openQuadrantPicker,
+    closeQuadrantPicker,
+    refreshAiStatus,
+  }
+})

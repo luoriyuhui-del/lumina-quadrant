@@ -169,3 +169,4 @@ lumina-quadrant/
 
 - 系统架构与核心设计决策：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - 研发约定与排障说明：[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
+- k6 性能压测基准与索引审计：[docs/BENCHMARK.md](docs/BENCHMARK.md)（30 VU 达 **641 QPS / P95 35.4ms**，Redis Lua 突发 40 并发精确 30 放行 / 10 拦截）

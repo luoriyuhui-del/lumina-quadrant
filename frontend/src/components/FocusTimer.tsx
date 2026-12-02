@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Play, SkipForward, X } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
 import type { Quadrant, Task } from '../api/types'
@@ -69,6 +69,7 @@ export function FocusTimer({
   const [doneIds, setDoneIds] = useState<number[]>([])
   const [skipped, setSkipped] = useState<number[]>([])
   const [clock, setClock] = useState<FocusClock>(() => restore(pinnedTaskId))
+  const sessionLoggedRef = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -129,7 +130,37 @@ export function FocusTimer({
     })
   }, [clock, task, quadrant.id])
 
+  function persistSession(actualSeconds: number, completed: boolean) {
+    if (sessionLoggedRef.current || actualSeconds < 30 || !task) return
+    sessionLoggedRef.current = true
+    const mode =
+      clock.kind === 'warmup'
+        ? 'warmup'
+        : clock.total >= LONG_SECONDS
+          ? 'long'
+          : 'focus'
+    void api
+      .recordFocusSession({
+        taskId: task.id,
+        mode,
+        plannedSeconds: clock.total,
+        actualSeconds,
+        completed,
+      })
+      .catch(() => {
+        /* 静默上报，不打断专注体验 */
+      })
+  }
+
+  useEffect(() => {
+    if (clock.phase === 'ask') {
+      persistSession(clock.total, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clock.phase])
+
   function start(seconds: number, kind: Kind) {
+    sessionLoggedRef.current = false
     setClock({
       endAt: Date.now() + seconds * 1000,
       remaining: seconds,
@@ -161,6 +192,10 @@ export function FocusTimer({
     setBusy(true)
     setError(null)
     try {
+      const elapsed = Math.max(0, clock.total - clock.remaining)
+      if (clock.phase !== 'idle' && elapsed >= 30) {
+        persistSession(elapsed, true)
+      }
       await api.taskAction(task.id, 'complete')
       setDoneIds((current) => [...current, task.id])
       setSkipped([])

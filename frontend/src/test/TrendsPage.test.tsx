@@ -12,6 +12,8 @@ const trend: Trends = {
   days: 7,
   startDate: '2026-10-21',
   endDate: '2026-10-27',
+  totalFocusMinutes: 65,
+  quadrantBreakdown: { Q1: 1, Q2: 1, Q3: 0, Q4: 0 },
   items: Array.from({ length: 7 }, (_, index) => ({
     date: `2026-10-${21 + index}`,
     plannedCount: 0,
@@ -20,12 +22,13 @@ const trend: Trends = {
     importantCompletedCount: 0,
     importantCompletionRatio: null,
     overdueCount: 0,
+    focusMinutes: index === 6 ? 65 : 0,
     reviewed: index === 6,
   })),
 }
 
 describe('TrendsPage', () => {
-  it('renders real values and null rates without NaN', async () => {
+  it('renders real values, focus minutes, and null rates without NaN', async () => {
     vi.mocked(api.trends).mockResolvedValue(trend)
     render(
       <MemoryRouter>
@@ -33,11 +36,36 @@ describe('TrendsPage', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByText(/共完成 2 项任务/)).toBeVisible()
+    expect(screen.getByText(/累计专注 65 分钟/)).toBeVisible()
     expect(screen.getAllByText('暂无').length).toBeGreaterThan(0)
     expect(screen.queryByText('NaN')).not.toBeInTheDocument()
   })
 
-  it('requests thirty days from the range control', async () => {
+  it('deduplicates Y-axis ticks when all daily completion counts are zero', async () => {
+    const emptyTrend: Trends = {
+      ...trend,
+      totalFocusMinutes: 0,
+      quadrantBreakdown: { Q1: 0, Q2: 0, Q3: 0, Q4: 0 },
+      items: trend.items.map((item) => ({ ...item, completedCount: 0 })),
+    }
+    vi.mocked(api.trends).mockResolvedValue(emptyTrend)
+    const { container } = render(
+      <MemoryRouter>
+        <TrendsPage />
+      </MemoryRouter>,
+    )
+    await screen.findByText(/共完成 0 项任务/)
+    const completedChart = container.querySelector(
+      'svg[aria-labelledby="chart-每日完成数"]',
+    )
+    const tickLabels = Array.from(
+      completedChart?.querySelectorAll('.chart-label') ?? [],
+    ).map((node) => node.textContent)
+    // Y-axis ticks should be ['0', '1'] without a duplicate '1'
+    expect(tickLabels.filter((label) => label === '1')).toHaveLength(1)
+  })
+
+  it('requests seven and ninety days from the range control', async () => {
     vi.mocked(api.trends).mockResolvedValue({
       ...trend,
       days: 30,
@@ -54,5 +82,7 @@ describe('TrendsPage', () => {
     )
     await user.click(await screen.findByRole('button', { name: '近 7 天' }))
     expect(api.trends).toHaveBeenCalledWith(7)
+    await user.click(screen.getByRole('button', { name: '近 90 天' }))
+    expect(api.trends).toHaveBeenCalledWith(90)
   })
 })

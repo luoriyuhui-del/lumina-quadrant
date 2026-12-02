@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  ArrowCounterClockwise,
   CaretLeft,
   CaretRight,
   ChartLine,
+  Flask,
   Moon,
   Notebook,
   SignOut,
@@ -13,6 +15,7 @@ import {
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth-context'
 import { Button } from '../components/Button'
+import { AiStatusPopover } from '../components/AiStatusPopover'
 
 const links = [
   { to: '/today', label: '今日', icon: SunHorizon },
@@ -41,12 +44,13 @@ function readCollapsed(): boolean {
 
 export function AppShell() {
   const [loggingOut, setLoggingOut] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const [theme, setTheme] = useState<Theme>(readTheme)
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsed)
   const contentRef = useRef<HTMLElement>(null)
   const location = useLocation()
   const navigate = useNavigate()
-  const { user, logout } = useAuth()
+  const { user, logout, resetDemo } = useAuth()
 
   useEffect(() => {
     const current =
@@ -104,6 +108,17 @@ export function AppShell() {
     }
   }
 
+  async function handleResetDemo() {
+    if (!window.confirm('将恢复为初始 14 天演示数据，确定重置吗？')) return
+    setResetting(true)
+    try {
+      await resetDemo()
+      window.location.reload()
+    } finally {
+      setResetting(false)
+    }
+  }
+
   return (
     <div className={`app-shell${collapsed ? ' is-collapsed' : ''}`}>
       <aside className="sidebar">
@@ -115,7 +130,7 @@ export function AppShell() {
           <span className="brand__mark" aria-hidden="true" />
           <span className="brand__text">
             <span className="brand__name">Lumina Quadrant</span>
-            <span className="brand__sub">四象限任务台</span>
+            <span className="brand__sub">四象限 AI 任务台</span>
           </span>
         </NavLink>
 
@@ -159,9 +174,30 @@ export function AppShell() {
 
         <div className="sidebar__rule" />
 
+        {user?.demo && (
+          <div className="demo-banner" role="status">
+            <span className="demo-banner__tag">
+              <Flask size={13} aria-hidden="true" />
+              演示空间
+            </span>
+            <button
+              type="button"
+              className="demo-banner__reset"
+              disabled={resetting}
+              onClick={handleResetDemo}
+              title="重置 14 天仿真演示数据"
+            >
+              <ArrowCounterClockwise size={11} aria-hidden="true" />{' '}
+              {resetting ? '重置中…' : '重置'}
+            </button>
+          </div>
+        )}
+
+        <AiStatusPopover />
+
         <div className="sidebar__foot">
           <span className="sidebar__user">
-            <strong>{user?.username}</strong>
+            <strong>{user?.displayName || user?.username}</strong>
           </span>
           <div className="sidebar__actions">
             <Button
@@ -205,8 +241,8 @@ export function AppShell() {
           <Outlet />
         </main>
         <footer className="app-footer">
-          <span>数据存在你自己的服务器上 · 不经过第三方</span>
-          <span>Lumina Quadrant · 设计语言参考 Vesper Quadra</span>
+          <span>Lumina Quadrant 2.0 · 数据自主掌控 · 开放协议 AI 引擎</span>
+          <span>墨色 / 纸本编辑部设计体系</span>
         </footer>
       </div>
     </div>

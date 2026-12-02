@@ -1,9 +1,15 @@
-import { useState, type FormEvent, type RefObject } from 'react'
-import { PaperPlaneTilt, PencilSimple } from '@phosphor-icons/react'
+import {
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react'
+import { PaperPlaneTilt, PencilSimple, Sparkle } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
 import { todayInShanghai } from '../app/dates'
-import type { Quadrant, Task } from '../api/types'
+import type { CaptureParseResponse, Quadrant, Task } from '../api/types'
 import { Button } from './Button'
+import { AiCapturePreview } from './AiCapturePreview'
 
 const quadrants: {
   id: Quadrant
@@ -23,16 +29,34 @@ export function CaptureBar({
   inputRef,
 }: {
   defaultQuadrant?: Quadrant
-  onCreated: (task: Task) => void
+  onCreated: (task?: Task) => void
   inputRef?: RefObject<HTMLInputElement | null>
 }) {
   const [title, setTitle] = useState('')
   const [quadrant, setQuadrant] = useState<Quadrant>(defaultQuadrant)
+  const [aiMode, setAiMode] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [preview, setPreview] = useState<CaptureParseResponse | null>(null)
 
   const target = quadrants.find((item) => item.id === quadrant) ?? quadrants[1]
+
+  async function runAiParse(value: string) {
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const parsed = await api.aiCaptureParse(value)
+      setPreview(parsed)
+    } catch (reason) {
+      setError(
+        reason instanceof ApiError ? reason.message : 'AI 拆解失败，请重试。',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -40,6 +64,10 @@ export function CaptureBar({
     if (!value) {
       setError('先写点什么吧，哪怕三个字。')
       inputRef?.current?.focus()
+      return
+    }
+    if (aiMode) {
+      await runAiParse(value)
       return
     }
     setBusy(true)
@@ -65,60 +93,132 @@ export function CaptureBar({
     }
   }
 
+  /** 中文 IME 守卫：组合输入期间按回车不触发误提交；Ctrl/⌘+Enter 直接触发 AI 拆解。 */
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== 'Enter') return
+    if (event.nativeEvent.isComposing || event.keyCode === 229) {
+      event.preventDefault()
+      return
+    }
+    if (event.repeat) {
+      event.preventDefault()
+      return
+    }
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault()
+      const value = title.trim()
+      if (!value) {
+        setError('先写点什么吧，哪怕三个字。')
+        return
+      }
+      setAiMode(true)
+      void runAiParse(value)
+    }
+  }
+
   return (
-    <form className="capture" onSubmit={submit}>
-      <span className="capture__icon" aria-hidden="true">
-        <PencilSimple size={15} />
-      </span>
-      <input
-        ref={inputRef}
-        className="capture__input"
-        value={title}
-        onChange={(event) => setTitle(event.target.value)}
-        placeholder="记一笔，回车即入格…"
-        aria-label="快速捕捉任务"
-        autoComplete="off"
-        maxLength={200}
-      />
-      <div className="capture__quads" role="group" aria-label="选择象限">
-        {quadrants.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`quad-pick quad-pick--${item.id} ${
-              quadrant === item.id ? 'quad-pick--on' : ''
-            }`}
-            onClick={() => setQuadrant(item.id)}
-            aria-pressed={quadrant === item.id}
-            aria-label={`放入 ${item.id} ${item.label}`}
-            title={`${item.id} ${item.label}`}
-          >
-            {item.id}
-          </button>
-        ))}
-      </div>
-      <span className="capture__hint" aria-hidden="true">
-        <kbd>N</kbd> 聚焦
-      </span>
-      <Button
-        type="submit"
-        variant="primary"
-        className="capture__submit"
-        loading={busy}
+    <div className="capture-wrap">
+      <form
+        className={`capture${aiMode ? ' capture--ai' : ''}`}
+        onSubmit={submit}
       >
-        <PaperPlaneTilt size={13} aria-hidden="true" />
-        记下
-      </Button>
-      {(error || notice) && (
-        <p
-          className={
-            error ? 'capture__status capture__status--error' : 'capture__status'
+        <span className="capture__icon" aria-hidden="true">
+          {aiMode ? <Sparkle size={15} /> : <PencilSimple size={15} />}
+        </span>
+        <input
+          ref={inputRef}
+          className="capture__input"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder={
+            aiMode
+              ? '写一段自然语言待办，AI 自动拆解分象限与 2 分钟第一步…'
+              : '记一笔，回车即入格…（Ctrl+Enter 直接 AI 拆解）'
           }
-          role={error ? 'alert' : 'status'}
+          aria-label={aiMode ? 'AI 自然语言拆解输入' : '快速捕捉任务'}
+          autoComplete="off"
+          maxLength={aiMode ? 1000 : 200}
+        />
+        {!aiMode && (
+          <div className="capture__quads" role="group" aria-label="选择象限">
+            {quadrants.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`quad-pick quad-pick--${item.id} ${
+                  quadrant === item.id ? 'quad-pick--on' : ''
+                }`}
+                onClick={() => setQuadrant(item.id)}
+                aria-pressed={quadrant === item.id}
+                aria-label={`放入 ${item.id} ${item.label}`}
+                title={`${item.id} ${item.label}`}
+              >
+                {item.id}
+              </button>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          className={`capture__mode-toggle${aiMode ? ' is-active' : ''}`}
+          aria-pressed={aiMode}
+          onClick={() => {
+            setAiMode((current) => !current)
+            setError(null)
+          }}
+          title="切换 AI 自动拆解分象限模式"
         >
-          {error ?? notice}
-        </p>
+          <Sparkle size={13} aria-hidden="true" />
+          AI 拆解
+        </button>
+        <span className="capture__hint" aria-hidden="true">
+          <kbd>N</kbd> 聚焦
+        </span>
+        <Button
+          type="submit"
+          variant="primary"
+          className="capture__submit"
+          loading={busy}
+        >
+          {aiMode ? (
+            <Sparkle size={13} aria-hidden="true" />
+          ) : (
+            <PaperPlaneTilt size={13} aria-hidden="true" />
+          )}
+          {aiMode ? '拆解' : '记下'}
+        </Button>
+        {(error || notice) && (
+          <p
+            className={
+              error
+                ? 'capture__status capture__status--error'
+                : 'capture__status'
+            }
+            role={error ? 'alert' : 'status'}
+          >
+            {error ?? notice}
+          </p>
+        )}
+      </form>
+
+      {preview && (
+        <AiCapturePreview
+          result={preview}
+          onClose={() => setPreview(null)}
+          onConfirmed={(count, futureCount) => {
+            setPreview(null)
+            setTitle('')
+            setNotice(
+              futureCount > 0
+                ? `已批量放入 ${count} 项（其中 ${futureCount} 项为未来排期，可在「筛选 → 清除筛选」中查看全部）`
+                : `已批量放入 ${count} 项任务`,
+            )
+            window.setTimeout(() => setNotice(null), 4500)
+            onCreated()
+          }}
+        />
       )}
-    </form>
+    </div>
   )
 }

@@ -7,6 +7,8 @@ export type DuePreset = 'none' | 'today' | 'this_week' | 'next_week' | 'exact'
 export interface User {
   id: number
   username: string
+  displayName?: string
+  demo?: boolean
 }
 
 export interface Subtask {
@@ -51,6 +53,7 @@ export interface Task {
   dependsOn: number[]
   order: number
   status: TaskStatus
+  postponeCount?: number
   startedAt: string | null
   completedAt: string | null
   createdAt: string
@@ -73,6 +76,9 @@ export interface TaskInput {
   dependsOn: number[]
 }
 
+export type CreateTaskPayload = Partial<TaskInput> &
+  Pick<TaskInput, 'title' | 'notes' | 'important' | 'urgent' | 'plannedDate'>
+
 export interface MoveTaskInput {
   quadrant: Quadrant
   beforeTaskId: number | null
@@ -91,6 +97,7 @@ export interface DailyStatistics {
   completionRate: number | null
   importantCompletedCount: number
   overdueCount: number
+  focusMinutes?: number
 }
 
 export interface Review {
@@ -110,6 +117,33 @@ export interface ReviewInput {
   tomorrowImprovement: string | null
 }
 
+export interface WeeklyStatistics {
+  plannedCount: number
+  completedCount: number
+  completionRate: number | null
+  quadrantBreakdown: Record<Quadrant, number>
+  totalFocusMinutes: number
+  reviewedDays: number
+}
+
+export interface WeeklyReview {
+  weekStart: string
+  weekEnd: string
+  exists: boolean
+  highlights: string | null
+  blockers: string | null
+  nextWeekFocus: string | null
+  createdAt: string | null
+  updatedAt: string | null
+  statistics: WeeklyStatistics
+}
+
+export interface WeeklyReviewInput {
+  highlights: string | null
+  blockers: string | null
+  nextWeekFocus: string | null
+}
+
 export interface TrendDay extends DailyStatistics {
   date: string
   importantCompletionRatio: number | null
@@ -120,5 +154,85 @@ export interface Trends {
   days: number
   startDate: string
   endDate: string
+  totalFocusMinutes?: number
+  quadrantBreakdown?: Record<Quadrant, number>
   items: TrendDay[]
+}
+
+export interface FocusSessionInput {
+  taskId: number | null
+  mode: 'warmup' | 'focus' | 'long'
+  plannedSeconds: number
+  actualSeconds: number
+  completed: boolean
+  startedAt?: string
+  endedAt?: string
+}
+
+export interface AiStatus {
+  enabled: boolean
+  engineMode: 'LIVE' | 'DEMO_FALLBACK' | 'DISABLED'
+  provider: string
+  model: string
+  hourlyLimit: number
+  remainingQuota: number
+}
+
+export interface ParsedTaskDraft {
+  title: string
+  quadrant: Quadrant
+  rationale: string
+  plannedDate: string | null
+  estimateMinutes: number | null
+  firstStep: string
+  subtasks: string[]
+  tags: string[]
+}
+
+export interface CaptureParseResponse {
+  items: ParsedTaskDraft[]
+  engineMode: 'LIVE' | 'DEMO_FALLBACK'
+  model: string
+  disclaimer: string
+}
+
+export type StrategicAction = 'KEEP' | 'MOVE_Q2' | 'MOVE_Q4' | 'POSTPONE' | 'CANCEL'
+
+export interface UnstuckResponse {
+  diagnosis: string
+  microSteps: string[]
+  suggestedSubtasks: string[]
+  strategicAction: StrategicAction
+  strategicReason: string
+  engineMode: 'LIVE' | 'DEMO_FALLBACK'
+  model: string
+}
+
+export interface SuggestedActionTask {
+  title: string
+  quadrant: Quadrant
+  firstStep: string
+  estimateMinutes: number | null
+}
+
+export interface ReviewDraftResult {
+  mode: 'daily' | 'weekly'
+  periodLabel: string
+  sections: Record<string, string>
+  suggestedTasks: SuggestedActionTask[]
+  engineMode: 'LIVE' | 'DEMO_FALLBACK'
+  model: string
+}
+
+export interface ReviewStreamMeta {
+  engineMode: 'LIVE' | 'DEMO_FALLBACK'
+  model: string
+  period: string
+}
+
+export interface ReviewStreamCallbacks {
+  onMeta?: (meta: ReviewStreamMeta) => void
+  onDelta?: (section: string, text: string) => void
+  onDone?: (result: ReviewDraftResult) => void
+  signal?: AbortSignal
 }

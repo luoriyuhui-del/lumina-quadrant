@@ -38,7 +38,9 @@ export function ContributionHeatmap({
 
   useEffect(() => {
     const node = scrollRef.current
-    if (!node || typeof ResizeObserver === 'undefined') return
+    if (!node) return
+    node.scrollLeft = node.scrollWidth
+    if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(([entry]) => {
       const fit = (entry.contentRect.width - LABEL_WIDTH) / weeks - CELL_GAP
       setCell(Math.min(MAX_CELL, Math.max(MIN_CELL, fit)))
@@ -53,7 +55,7 @@ export function ContributionHeatmap({
   for (let week = 0; week < weeks; week += 1) {
     const first = dateOf(gridStart + week * 7)
     const month = first.slice(0, 7)
-    if (month !== lastMonth && week - lastColumn >= 3) {
+    if (month !== lastMonth && week - lastColumn >= 2) {
       months.push({ column: week, label: `${Number(month.slice(5, 7))} 月` })
       lastColumn = week
     }

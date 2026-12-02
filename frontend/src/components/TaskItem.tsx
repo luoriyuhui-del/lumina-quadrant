@@ -52,7 +52,9 @@ export function TaskItem({
     (subtask) => subtask.done,
   ).length
 
-  async function action(name: 'start' | 'complete' | 'cancel' | 'postpone') {
+  async function action(
+    name: 'start' | 'complete' | 'cancel' | 'postpone' | 'reopen',
+  ) {
     setBusy(name)
     setError(null)
     try {
@@ -120,6 +122,9 @@ export function TaskItem({
           {task.dependsOn.length > 0 && (
             <span>依赖 {task.dependsOn.length} 项</span>
           )}
+          {(task.postponeCount ?? 0) > 0 && (
+            <span>顺延 {task.postponeCount} 次</span>
+          )}
         </div>
         {task.tags.length > 0 && (
           <div className="task-row__tags" aria-label="任务标签">
@@ -129,14 +134,16 @@ export function TaskItem({
           </div>
         )}
         {task.notes && <p className="task-row__notes">{task.notes}</p>}
-        {stuckDays >= 3 && (
-          <StuckPrompt
-            task={task}
-            days={stuckDays}
-            onChanged={onChanged}
-            onStartFocus={onStartFocus}
-          />
-        )}
+        {task.status === 'TODO' &&
+          (stuckDays >= 3 || (task.postponeCount ?? 0) >= 2) && (
+            <StuckPrompt
+              task={task}
+              days={stuckDays}
+              postponeCount={task.postponeCount ?? 0}
+              onChanged={onChanged}
+              onStartFocus={onStartFocus}
+            />
+          )}
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -196,6 +203,17 @@ export function TaskItem({
               onClick={() => action('cancel')}
             >
               取消
+            </Button>
+          </div>
+        )}
+        {(task.status === 'COMPLETED' || task.status === 'CANCELLED') && (
+          <div className="task-row__actions">
+            <Button
+              variant="text"
+              loading={busy === 'reopen'}
+              onClick={() => action('reopen')}
+            >
+              重新打开
             </Button>
           </div>
         )}

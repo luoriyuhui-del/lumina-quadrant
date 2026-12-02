@@ -1,22 +1,29 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Sparkle } from '@phosphor-icons/react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { useAuth } from '../app/auth-context'
 import { Button } from '../components/Button'
 
+type AuthMode = 'login' | 'register'
+
 export function LoginPage() {
-  const { user, loading: authLoading, login } = useAuth()
+  const { user, loading: authLoading, login, register, startDemo } = useAuth()
+  const [mode, setMode] = useState<AuthMode>('login')
   const [username, setUsername] = useState('')
+  const [displayName, setDisplayName] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [demoBusy, setDemoBusy] = useState(false)
   const usernameRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
   const location = useLocation()
 
   useEffect(() => {
-    document.title = '登录 · Lumina Quadrant'
-  }, [])
+    document.title =
+      mode === 'login' ? '登录 · Lumina Quadrant' : '注册 · Lumina Quadrant'
+  }, [mode])
 
   if (authLoading)
     return (
@@ -28,22 +35,60 @@ export function LoginPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!username.trim() || !password) {
+    const cleanUser = username.trim()
+    if (!cleanUser || !password) {
       setError('请输入用户名和密码。')
       usernameRef.current?.focus()
       return
     }
+    if (mode === 'register') {
+      if (!/^[a-zA-Z0-9_]{3,32}$/.test(cleanUser)) {
+        setError('用户名需为 3-32 位字母、数字或下划线。')
+        usernameRef.current?.focus()
+        return
+      }
+      if (password.length < 8) {
+        setError('密码长度至少需要 8 位。')
+        return
+      }
+    }
+
     setSubmitting(true)
     setError(null)
     try {
-      await login(username.trim(), password)
+      if (mode === 'login') {
+        await login(cleanUser, password)
+      } else {
+        await register(cleanUser, displayName.trim() || cleanUser, password)
+      }
       navigate(location.state?.from ?? '/today', { replace: true })
     } catch (reason) {
       setError(
-        reason instanceof ApiError ? reason.message : '登录未完成，请重试。',
+        reason instanceof ApiError
+          ? reason.message
+          : mode === 'login'
+            ? '登录未完成，请重试。'
+            : '注册未完成，请重试。',
       )
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  async function handleDemo() {
+    setDemoBusy(true)
+    setError(null)
+    try {
+      await startDemo()
+      navigate('/today', { replace: true })
+    } catch (reason) {
+      setError(
+        reason instanceof ApiError
+          ? reason.message
+          : '无法启动演示工作台，请稍后重试。',
+      )
+    } finally {
+      setDemoBusy(false)
     }
   }
 
@@ -55,18 +100,45 @@ export function LoginPage() {
           <span className="brand__name">Lumina Quadrant</span>
         </span>
         <h1 id="login-title">把重要的事，留在今天。</h1>
-        <p className="lead">四象限整理任务，复盘记录每一次推进。</p>
+        <p className="lead">
+          四象限整理任务，AI 陪你拆解第一步，流式复盘沉淀每一次推进。
+        </p>
         <p className="login-foot">
           四个格子，两条轴：重要与紧急。坐下时先看一眼，再决定先抬哪只手。
         </p>
       </section>
       <form className="login-form" onSubmit={submit} noValidate>
-        <h2>登录</h2>
+        <div className="auth-tabs" role="tablist" aria-label="账号方式">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'login'}
+            onClick={() => {
+              setMode('login')
+              setError(null)
+            }}
+          >
+            登录
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'register'}
+            onClick={() => {
+              setMode('register')
+              setError(null)
+            }}
+          >
+            注册新账号
+          </button>
+        </div>
+
         {error && (
           <p className="form-error" role="alert">
             {error}
           </p>
         )}
+
         <div className="field">
           <label htmlFor="username">用户名</label>
           <input
@@ -77,24 +149,65 @@ export function LoginPage() {
             autoFocus
             value={username}
             onChange={(event) => setUsername(event.target.value)}
+            placeholder={mode === 'register' ? '3-32 位字母、数字或下划线' : ''}
           />
           <span className="field__helper" />
         </div>
+
+        {mode === 'register' && (
+          <div className="field">
+            <label htmlFor="displayName">显示昵称（可选）</label>
+            <input
+              id="displayName"
+              name="displayName"
+              maxLength={64}
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              placeholder="默认与用户名一致"
+            />
+            <span className="field__helper" />
+          </div>
+        )}
+
         <div className="field">
           <label htmlFor="password">密码</label>
           <input
             id="password"
             name="password"
             type="password"
-            autoComplete="current-password"
+            autoComplete={
+              mode === 'login' ? 'current-password' : 'new-password'
+            }
             value={password}
             onChange={(event) => setPassword(event.target.value)}
+            placeholder={mode === 'register' ? '至少 8 位字符' : ''}
           />
           <span className="field__helper" />
         </div>
+
         <Button type="submit" variant="primary" loading={submitting}>
-          登录工作台
+          {mode === 'login' ? '登录工作台' : '创建账号并进入'}
         </Button>
+
+        <div className="auth-divider" aria-hidden="true">
+          <span>或者先体验一下</span>
+        </div>
+
+        <div className="demo-cta">
+          <Button
+            type="button"
+            variant="secondary"
+            loading={demoBusy}
+            onClick={handleDemo}
+          >
+            <Sparkle size={15} aria-hidden="true" />
+            一键进入演示工作台
+          </Button>
+          <p className="demo-cta__note">
+            自动创建隔离体验空间，预置近 14
+            天四象限任务、卡住任务、专注记录与复盘，24 小时后自动清理。
+          </p>
+        </div>
       </form>
     </main>
   )

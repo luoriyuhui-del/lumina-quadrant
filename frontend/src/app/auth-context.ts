@@ -5,6 +5,13 @@ export interface AuthValue {
   user: User | null
   loading: boolean
   login: (username: string, password: string) => Promise<void>
+  register: (
+    username: string,
+    displayName: string,
+    password: string,
+  ) => Promise<void>
+  startDemo: () => Promise<void>
+  resetDemo: () => Promise<void>
   logout: () => Promise<void>
 }
 

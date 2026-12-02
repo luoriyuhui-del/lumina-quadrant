@@ -3192,3 +3192,695 @@ kbd {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* ============================================================
+   Lumina Quadrant 2.0 · 纸页眉批 AI、多用户 Demo、周复盘与图表精修
+   ============================================================ */
+
+/* 全局交互焦点与主题细滚动条（修复窄屏热力图原生亮灰滚动条问题） */
+.heatmap__scroll,
+.table-scroll,
+.quadrant__body {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-scrollbar-thumb) var(--color-scrollbar-track);
+}
+
+.heatmap__scroll::-webkit-scrollbar,
+.table-scroll::-webkit-scrollbar,
+.quadrant__body::-webkit-scrollbar {
+  height: 7px;
+  width: 7px;
+}
+
+.heatmap__scroll::-webkit-scrollbar-track,
+.table-scroll::-webkit-scrollbar-track,
+.quadrant__body::-webkit-scrollbar-track {
+  background: var(--color-scrollbar-track);
+  border-radius: 999px;
+}
+
+.heatmap__scroll::-webkit-scrollbar-thumb,
+.table-scroll::-webkit-scrollbar-thumb,
+.quadrant__body::-webkit-scrollbar-thumb {
+  background: var(--color-scrollbar-thumb);
+  border-radius: 999px;
+}
+
+.heatmap__scroll::-webkit-scrollbar-thumb:hover,
+.table-scroll::-webkit-scrollbar-thumb:hover,
+.quadrant__body::-webkit-scrollbar-thumb:hover {
+  background: var(--color-muted);
+}
+
+/* 登录 / 注册切换与一键 Demo 体验 */
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  background: var(--color-paper);
+  margin-bottom: 14px;
+}
+
+.auth-tabs button {
+  min-height: 34px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--dur-micro) var(--ease-out),
+    color var(--dur-micro) var(--ease-out);
+}
+
+.auth-tabs button[aria-selected='true'] {
+  background: var(--color-paper-3);
+  color: var(--color-ink);
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 12px;
+  color: var(--color-faint);
+  font-size: 12px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-rule);
+}
+
+.demo-cta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-ai-rule);
+  border-left: 2px solid var(--color-ai);
+  border-radius: 8px;
+  background: var(--color-ai-bg);
+}
+
+.demo-cta__note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--color-muted);
+}
+
+/* 侧栏演示空间徽章与 AI 状态浮层 */
+.demo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--color-ai-rule);
+  border-left: 2px solid var(--color-ai);
+  border-radius: 8px;
+  background: var(--color-ai-bg);
+  font-size: 12px;
+  color: var(--color-ink-2);
+}
+
+.demo-banner__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-ai);
+  font-weight: 500;
+}
+
+.demo-banner__reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  border: 1px solid var(--color-ai-rule);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-ink-2);
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 7px;
+  cursor: pointer;
+  transition:
+    background var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out);
+}
+
+.demo-banner__reset:hover {
+  background: var(--color-paper-3);
+  border-color: var(--color-ai);
+}
+
+.app-shell.is-collapsed .demo-banner {
+  display: none;
+}
+
+.ai-status-wrap {
+  position: relative;
+}
+
+.ai-status-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  margin-bottom: 8px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  background: var(--color-paper);
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-micro) var(--ease-out),
+    color var(--dur-micro) var(--ease-out);
+}
+
+.ai-status-trigger:hover {
+  border-color: var(--color-ai-rule);
+  color: var(--color-ink-2);
+}
+
+.ai-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--color-ai);
+  flex: none;
+}
+
+.ai-status-dot--live {
+  background: var(--color-success);
+}
+
+.app-shell.is-collapsed .ai-status-trigger {
+  justify-content: center;
+  padding: 4px;
+}
+
+.app-shell.is-collapsed .ai-status-trigger__label {
+  display: none;
+}
+
+.ai-status-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  width: 248px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-ai-rule);
+  border-left: 2px solid var(--color-ai);
+  border-radius: 10px;
+  background: var(--color-paper-2);
+  box-shadow: var(--shadow-panel);
+  z-index: var(--z-dropdown);
+  font-size: 12px;
+}
+
+.ai-status-popover__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.ai-status-popover__title .icon-button {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-ink-2);
+}
+
+.ai-status-popover__title .icon-button:hover {
+  background: var(--color-paper-3);
+  color: var(--color-ink);
+}
+
+.ai-status-popover dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 10px;
+  margin: 0;
+}
+
+.ai-status-popover dt {
+  color: var(--color-faint);
+}
+
+.ai-status-popover dd {
+  margin: 0;
+  color: var(--color-ink-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* 捕获栏 AI 拆解开关与纸页眉批预览抽屉 */
+.capture-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.capture--ai {
+  border-color: var(--color-ai-rule);
+  background: color-mix(in oklab, var(--color-paper-2) 92%, var(--color-ai));
+}
+
+.capture__mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--color-rule-2);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-micro) var(--ease-out),
+    color var(--dur-micro) var(--ease-out),
+    background var(--dur-micro) var(--ease-out);
+}
+
+.capture__mode-toggle:hover {
+  border-color: var(--color-ai-rule);
+  color: var(--color-ink);
+}
+
+.capture__mode-toggle.is-active {
+  border-color: var(--color-ai);
+  background: var(--color-ai-bg);
+  color: var(--color-ai);
+}
+
+.ai-marginalia {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-ai-rule);
+  border-left: 3px solid var(--color-ai);
+  border-radius: 10px;
+  background: var(--color-ai-bg);
+}
+
+.ai-marginalia__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ai-marginalia__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-ai);
+}
+
+.ai-marginalia__meta {
+  font-size: 11.5px;
+  color: var(--color-faint);
+}
+
+.ai-draft-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.ai-draft-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  background: var(--color-paper-2);
+  transition: border-color var(--dur-micro) var(--ease-out);
+}
+
+.ai-draft-card.is-unchecked {
+  opacity: 0.48;
+}
+
+.ai-draft-card__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-draft-card__title {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.ai-draft-card__title:hover,
+.ai-draft-card__title:focus-visible {
+  border-color: var(--color-rule-2);
+  background: var(--color-paper);
+}
+
+.ai-draft-card__rationale {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-muted);
+}
+
+.ai-draft-card__step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-ink-2);
+}
+
+.ai-draft-card__step input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background: var(--color-paper);
+  color: var(--color-ink-2);
+  font: inherit;
+  font-size: 12px;
+}
+
+.ai-draft-card__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--color-faint);
+}
+
+.ai-draft-card__select {
+  padding: 3px 6px;
+  border: 1px solid var(--color-rule-2);
+  border-radius: 5px;
+  background: var(--color-paper);
+  color: var(--color-ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.ai-draft-card__subtasks {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--color-muted);
+  line-height: 1.55;
+}
+
+.ai-marginalia__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* StuckPrompt AI 拖延急救面板 */
+.stuck__ai-btn {
+  border-color: var(--color-ai-rule) !important;
+  color: var(--color-ai) !important;
+  background: var(--color-ai-bg) !important;
+}
+
+.stuck-coach {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-left: 2px solid var(--color-ai);
+  border-radius: 6px;
+  background: var(--color-ai-bg);
+}
+
+.stuck-coach__diagnosis {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--color-ink);
+}
+
+.stuck-coach__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stuck-coach__step-btn {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background: var(--color-paper-2);
+  color: var(--color-ink-2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-micro) var(--ease-out),
+    background var(--dur-micro) var(--ease-out);
+}
+
+.stuck-coach__step-btn:hover {
+  border-color: var(--color-ai);
+  background: var(--color-paper-3);
+}
+
+.stuck-coach__step-cta {
+  flex: none;
+  color: var(--color-ai);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.stuck-coach__strategy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--color-rule);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+/* 复盘页：日/周切换 + SSE 流式纸页眉批面板 */
+.review-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ai-review-panel {
+  margin-bottom: 18px;
+}
+
+.ai-review-sections {
+  display: grid;
+  gap: 10px;
+}
+
+.ai-review-section {
+  padding: 10px 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  background: var(--color-paper-2);
+}
+
+.ai-review-section__label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-ai);
+}
+
+.ai-review-section__body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--color-ink-2);
+  white-space: pre-wrap;
+}
+
+.ai-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--color-ai);
+  animation: ai-blink 1s steps(2, start) infinite;
+}
+
+@keyframes ai-blink {
+  to {
+    opacity: 0;
+  }
+}
+
+.ai-suggested-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--color-ai-rule);
+}
+
+.ai-suggested-actions__title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+.ai-suggested-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  background: var(--color-paper-2);
+  font-size: 12.5px;
+}
+
+.ai-suggested-action__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ai-suggested-action__step {
+  font-size: 11.5px;
+  color: var(--color-muted);
+}
+
+/* 趋势页：四象限完成分布柱图 */
+.quadrant-breakdown {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+}
+
+.quadrant-bar {
+  display: grid;
+  grid-template-columns: 128px 1fr 48px;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.quadrant-bar__label {
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+
+.quadrant-bar__track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--color-paper-3);
+  overflow: hidden;
+}
+
+.quadrant-bar__fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width var(--dur-short) var(--ease-out);
+}
+
+.quadrant-bar__fill--Q1 {
+  background: var(--q1);
+}
+
+.quadrant-bar__fill--Q2 {
+  background: var(--q2);
+}
+
+.quadrant-bar__fill--Q3 {
+  background: var(--q3);
+}
+
+.quadrant-bar__fill--Q4 {
+  background: var(--q4);
+}
+
+.quadrant-bar__value {
+  text-align: right;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-cursor {
+    animation: none;
+  }
+  .quadrant-bar__fill {
+    transition: none;
+  }
+}

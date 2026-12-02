@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { TrendDay } from '../api/types'
+import type { Quadrant, TrendDay } from '../api/types'
 import { useAsyncData } from '../app/useAsyncData'
 import { formatDate, formatRate } from '../app/dates'
 import { PageHeader } from '../components/PageHeader'
@@ -9,16 +9,33 @@ import { ErrorState, LoadingState } from '../components/AsyncState'
 import { Button } from '../components/Button'
 import { ContributionHeatmap } from '../components/ContributionHeatmap'
 
+const ALLOWED_WINDOWS = [7, 30, 90] as const
+
+const QUADRANT_META: { id: Quadrant; label: string }[] = [
+  { id: 'Q1', label: 'Q1 重要且紧急' },
+  { id: 'Q2', label: 'Q2 重要不紧急' },
+  { id: 'Q3', label: 'Q3 不重要但紧急' },
+  { id: 'Q4', label: 'Q4 不重要不紧急' },
+]
+
 export function TrendsPage() {
   const [params, setParams] = useSearchParams()
-  const days = params.get('days') === '30' ? 30 : 7
+  const rawDays = Number(params.get('days'))
+  const days = rawDays === 30 || rawDays === 90 ? rawDays : 7
   const loader = useCallback(() => api.trends(days), [days])
   const { data, error, loading, reload } = useAsyncData(loader)
   const heatLoader = useCallback(() => api.trends(365), [])
   const heat = useAsyncData(heatLoader)
+
   const totalCompleted =
     data?.items.reduce((sum, item) => sum + item.completedCount, 0) ?? 0
   const reviewCount = data?.items.filter((item) => item.reviewed).length ?? 0
+  const totalFocus =
+    data?.totalFocusMinutes ??
+    data?.items.reduce((sum, item) => sum + (item.focusMinutes ?? 0), 0) ??
+    0
+  const breakdown = data?.quadrantBreakdown ?? { Q1: 0, Q2: 0, Q3: 0, Q4: 0 }
+  const maxQuadrant = Math.max(1, ...Object.values(breakdown))
 
   return (
     <>
@@ -27,7 +44,7 @@ export function TrendsPage() {
         description="完成按实际日期记录，比率无法计算时保留为空。"
         action={
           <div className="segmented" aria-label="趋势范围">
-            {[7, 30].map((value) => (
+            {ALLOWED_WINDOWS.map((value) => (
               <Button
                 key={value}
                 variant={days === value ? 'primary' : 'secondary'}
@@ -49,9 +66,11 @@ export function TrendsPage() {
           <div className="trend-summary" role="status">
             <p>
               {formatDate(data.startDate)}至{formatDate(data.endDate)}，共完成{' '}
-              {totalCompleted} 项任务，写下 {reviewCount} 份复盘。
+              {totalCompleted} 项任务，累计专注 {totalFocus} 分钟，写下{' '}
+              {reviewCount} 份复盘。
             </p>
           </div>
+
           <section className="chart-section" aria-labelledby="heatmap-title">
             <h2 id="heatmap-title">过去一年</h2>
             {heat.loading && <LoadingState label="正在整理一年的记录" />}
@@ -66,6 +85,35 @@ export function TrendsPage() {
                 endDate={heat.data.endDate}
               />
             )}
+          </section>
+
+          <section className="chart-section" aria-labelledby="quadrant-dist-title">
+            <h2 id="quadrant-dist-title">四象限完成分布（近 {days} 天）</h2>
+            <div className="quadrant-breakdown">
+              {QUADRANT_META.map((item) => {
+                const count = breakdown[item.id] ?? 0
+                const pct = count === 0 ? 0 : Math.round((count / maxQuadrant) * 100)
+                return (
+                  <div key={item.id} className="quadrant-bar">
+                    <span className="quadrant-bar__label">{item.label}</span>
+                    <div
+                      className="quadrant-bar__track"
+                      role="progressbar"
+                      aria-label={item.label}
+                      aria-valuenow={count}
+                      aria-valuemin={0}
+                      aria-valuemax={maxQuadrant}
+                    >
+                      <div
+                        className={`quadrant-bar__fill quadrant-bar__fill--${item.id}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="quadrant-bar__value">{count} 项</span>
+                  </div>
+                )
+              })}
+            </div>
           </section>
 
           <section
@@ -104,6 +152,7 @@ export function TrendsPage() {
                     <th>完成</th>
                     <th>完成率</th>
                     <th>重要完成占比</th>
+                    <th>专注（分）</th>
                     <th>复盘</th>
                   </tr>
                 </thead>
@@ -123,6 +172,9 @@ export function TrendsPage() {
                       <td className="num" data-label="重要完成占比">
                         {formatRate(item.importantCompletionRatio)}
                       </td>
+                      <td className="num" data-label="专注（分）">
+                        {item.focusMinutes ?? 0}
+                      </td>
                       <td data-label="复盘">
                         {item.reviewed ? '已复盘' : '未复盘'}
                       </td>
@@ -136,6 +188,20 @@ export function TrendsPage() {
       )}
     </>
   )
+}
+
+function buildTicks(max: number, percentage: boolean): { value: number; label: string }[] {
+  if (percentage) {
+    return [
+      { value: 0, label: '0%' },
+      { value: 0.5, label: '50%' },
+      { value: 1, label: '100%' },
+    ]
+  }
+  const rawValues =
+    max <= 1 ? [0, 1] : max === 2 ? [0, 1, 2] : [0, Math.round(max / 2), max]
+  const unique = Array.from(new Set(rawValues))
+  return unique.map((val) => ({ value: val, label: String(val) }))
 }
 
 function TrendChart({
@@ -175,7 +241,7 @@ function TrendChart({
       segments[segments.length - 1]?.push(point)
     else segments.push([point])
   })
-  const ticks = [0, 0.5, 1]
+  const ticks = buildTicks(max, percentage)
   const titleId = `chart-${label}`
 
   useEffect(() => {
@@ -197,21 +263,21 @@ function TrendChart({
       >
         <title id={titleId}>{label}</title>
         {ticks.map((tick) => (
-          <g key={tick}>
+          <g key={tick.value}>
             <line
               className="chart-grid"
               x1={left}
               x2={width - 16}
-              y1={y(max * tick)}
-              y2={y(max * tick)}
+              y1={y(tick.value)}
+              y2={y(tick.value)}
             />
             <text
               className="chart-label"
               x={left - 8}
-              y={y(max * tick) + 4}
+              y={y(tick.value) + 4}
               textAnchor="end"
             >
-              {percentage ? `${tick * 100}%` : Math.round(max * tick)}
+              {tick.label}
             </text>
           </g>
         ))}
@@ -242,7 +308,7 @@ function TrendChart({
             ),
         )}
         {[0, Math.floor((items.length - 1) / 2), items.length - 1]
-          .filter((value, index, all) => all.indexOf(value) === index)
+          .filter((val, index, all) => all.indexOf(val) === index)
           .map((index) => (
             <text
               key={index}

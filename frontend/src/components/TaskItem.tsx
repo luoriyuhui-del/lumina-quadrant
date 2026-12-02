@@ -1,0 +1,205 @@
+import { useState } from 'react'
+import { PencilSimple, Timer } from '@phosphor-icons/react'
+import { api, ApiError } from '../api/client'
+import type { Quadrant, Task, TaskStatus } from '../api/types'
+import { formatDate } from '../app/dates'
+import { Button } from './Button'
+import { StuckPrompt } from './StuckPrompt'
+
+interface TaskItemProps {
+  task: Task
+  onChanged: () => void
+  onEdit?: (task: Task) => void
+  onMove?: (task: Task, quadrant: Quadrant) => void
+  onStartFocus?: (task: Task) => void
+}
+
+const statusLabels: Record<TaskStatus, string> = {
+  TODO: '待开始',
+  IN_PROGRESS: '进行中',
+  COMPLETED: '已完成',
+  CANCELLED: '已取消',
+}
+
+const quadrantLabels: Record<Quadrant, string> = {
+  Q1: 'Q1 重要且紧急',
+  Q2: 'Q2 重要不紧急',
+  Q3: 'Q3 不重要但紧急',
+  Q4: 'Q4 不重要不紧急',
+}
+
+export function TaskItem({
+  task,
+  onChanged,
+  onEdit,
+  onMove,
+  onStartFocus,
+}: TaskItemProps) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const isOpen = task.status === 'TODO' || task.status === 'IN_PROGRESS'
+  const [mountedAt] = useState(() => Date.now())
+  const stuckDays =
+    task.status === 'TODO'
+      ? Math.max(
+          0,
+          Math.floor(
+            (mountedAt - new Date(task.createdAt).getTime()) / 86_400_000,
+          ),
+        )
+      : 0
+  const completedSubtasks = task.subtasks.filter(
+    (subtask) => subtask.done,
+  ).length
+
+  async function action(name: 'start' | 'complete' | 'cancel' | 'postpone') {
+    setBusy(name)
+    setError(null)
+    try {
+      await api.taskAction(task.id, name)
+      onChanged()
+    } catch (reason) {
+      setError(
+        reason instanceof ApiError ? reason.message : '操作未完成，请重试。',
+      )
+      if (reason instanceof ApiError && reason.status === 409) onChanged()
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <article
+      className={`task-row task-row--${task.status.toLowerCase().replace('_', '-')}`}
+      data-status={task.status}
+      aria-busy={busy !== null}
+    >
+      <div className="task-row__content">
+        <div className="task-row__title">
+          <h3>{task.title}</h3>
+          <div className="task-row__head-actions">
+            {onStartFocus && isOpen && (
+              <Button
+                variant="text"
+                className="icon-button icon-button--focus"
+                onClick={() => onStartFocus(task)}
+                aria-label={`专注 ${task.title}`}
+              >
+                <Timer size={14} aria-hidden="true" />
+                <span>专注</span>
+              </Button>
+            )}
+            {onEdit && (
+              <Button
+                variant="text"
+                className="icon-button"
+                onClick={() => onEdit(task)}
+                aria-label={`编辑 ${task.title}`}
+              >
+                <PencilSimple size={20} aria-hidden="true" />
+              </Button>
+            )}
+          </div>
+        </div>
+        {task.firstStep && (
+          <p className="task-row__step">
+            <span aria-hidden="true">&#9656;</span>
+            {task.firstStep}
+          </p>
+        )}
+        <div className="task-row__meta">
+          <span className="task-row__status">{statusLabels[task.status]}</span>
+          <span>{task.quadrant}</span>
+          <span>{formatDate(task.plannedDate)}</span>
+          {task.estimateMinutes && <span>{task.estimateMinutes} 分钟</span>}
+          {task.subtasks.length > 0 && (
+            <span>
+              子任务 {completedSubtasks}/{task.subtasks.length}
+            </span>
+          )}
+          {task.dependsOn.length > 0 && (
+            <span>依赖 {task.dependsOn.length} 项</span>
+          )}
+        </div>
+        {task.tags.length > 0 && (
+          <div className="task-row__tags" aria-label="任务标签">
+            {task.tags.map((tag) => (
+              <span key={tag}>{tag}</span>
+            ))}
+          </div>
+        )}
+        {task.notes && <p className="task-row__notes">{task.notes}</p>}
+        {stuckDays >= 3 && (
+          <StuckPrompt
+            task={task}
+            days={stuckDays}
+            onChanged={onChanged}
+            onStartFocus={onStartFocus}
+          />
+        )}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="task-row__controls">
+        {onMove &&
+          task.status !== 'COMPLETED' &&
+          task.status !== 'CANCELLED' && (
+            <div className="field task-row__move">
+              <label className="visually-hidden" htmlFor={`move-${task.id}`}>
+                移动 {task.title} 到象限
+              </label>
+              <select
+                id={`move-${task.id}`}
+                value={task.quadrant}
+                onChange={(event) =>
+                  onMove(task, event.target.value as Quadrant)
+                }
+              >
+                {(Object.keys(quadrantLabels) as Quadrant[]).map((quadrant) => (
+                  <option key={quadrant} value={quadrant}>
+                    {quadrantLabels[quadrant]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        {(task.status === 'TODO' || task.status === 'IN_PROGRESS') && (
+          <div className="task-row__actions">
+            {task.status === 'TODO' && (
+              <Button
+                loading={busy === 'start'}
+                onClick={() => action('start')}
+              >
+                开始
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              loading={busy === 'complete'}
+              onClick={() => action('complete')}
+            >
+              完成
+            </Button>
+            <Button
+              variant="text"
+              loading={busy === 'postpone'}
+              onClick={() => action('postpone')}
+            >
+              顺延
+            </Button>
+            <Button
+              variant="text"
+              loading={busy === 'cancel'}
+              onClick={() => action('cancel')}
+            >
+              取消
+            </Button>
+          </div>
+        )}
+      </div>
+    </article>
+  )
+}

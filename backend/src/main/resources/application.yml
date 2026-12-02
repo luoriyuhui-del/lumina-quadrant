@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: LuminaQuadrant
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/lumina_quadrant?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&connectionTimeZone=Asia/Shanghai}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jackson:
+    time-zone: UTC
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+app:
+  owner:
+    username: ${OWNER_USERNAME:}
+    password: ${OWNER_PASSWORD:}
+
+server:
+  # 会话保持：Spring Boot 的 session 配置在 server.servlet.session 下。
+  # 原先写成 spring.servlet.session 是被静默忽略的，实际一直吃 Tomcat 默认的 30 分钟。
+  servlet:
+    session:
+      timeout: 12h
+      cookie:
+        http-only: true
+        same-site: strict
+        secure: ${SESSION_COOKIE_SECURE:false}
+  # 8082：避开本机 8080 上的其它项目。
+  # 注意：运行环境会注入 SERVER__PORT（双下划线），Spring Boot 会把它规范化成 server.port，
+  # 且环境变量优先级高于本文件，所以端口可能被随机改写。
+  # 本地启动请用 backend/run.sh，它用 --server.port=8082（命令行参数优先级最高）兜住。
+  port: 8082
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

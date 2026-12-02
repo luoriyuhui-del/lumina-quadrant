@@ -1,0 +1,183 @@
+/* ============================================================
+   Lumina Quadrant · 设计令牌
+   视觉语言来自 Vesper Quadra：墨色编辑部（默认）/ 纸本（浅色）
+   ============================================================ */
+
+:root {
+  color-scheme: dark;
+
+  /* 间距节奏 */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  /* 字号阶梯 */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 0.96rem;
+  --text-xl: 1.1rem;
+  --text-2xl: 1.35rem;
+  --text-3xl: 1.75rem;
+  --text-display-s: 1.35rem;
+  --text-display: 1.6rem;
+  --text-section: 1.06rem;
+  --text-title: 0.92rem;
+  --text-lead: 0.875rem;
+
+  /* 动效 */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  /* 语义色 */
+  --color-error: #f09595;
+  --color-success: #7fd6ae;
+  --color-warning: #f0c375;
+
+  /* 布局 */
+  --container: 1440px;
+  --gutter: 24px;
+  --gap-columns: 10px;
+  --section-gap-s: 28px;
+  --section-gap: 40px;
+  --section-gap-l: 64px;
+
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+
+  /* 墨色（默认主题） */
+  --color-paper: #201e1c;
+  --color-paper-2: #2a2926;
+  --color-paper-3: #33322e;
+  --color-paper-4: #3c3a35;
+  --color-ink: #f2efe7;
+  --color-ink-2: #d6d2c7;
+  --color-muted: #9a968b;
+  --color-faint: #7a766c;
+  --color-rule: #423f3a;
+  --color-rule-2: #57544d;
+  --color-accent: #9cc7e8;
+  --color-accent-ink: #10222d;
+  --color-accent-soft: rgba(156, 199, 232, 0.14);
+  --color-focus: #b6d8f0;
+  --color-task-bg: rgba(255, 255, 255, 0.035);
+  --color-task-bg-hover: rgba(255, 255, 255, 0.07);
+  --shadow-panel: 0 18px 44px rgba(0, 0, 0, 0.42);
+
+  /* 四象限 */
+  --q1: #f09595;
+  --q1-bg: #39201d;
+  --q1-rule: #6d3b34;
+  --q2: #8ec5e8;
+  --q2-bg: #16262f;
+  --q2-rule: #33586b;
+  --q3: #f0c375;
+  --q3-bg: #2f2614;
+  --q3-rule: #6d5427;
+  --q4: #a9a498;
+  --q4-bg: #2b2a26;
+  --q4-rule: #4e4b44;
+
+  /* 字体 */
+  --font-display:
+    'Iowan Old Style', 'Palatino Linotype', Palatino, 'Songti SC',
+    'Source Han Serif SC', 'Noto Serif SC', SimSun, Georgia, serif;
+  --font-body:
+    'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'PingFang SC',
+    'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --tracking-display: -0.012em;
+
+  /* 组件尺寸 */
+  --control-height: 32px;
+  --control-height-lg: 38px;
+  --hit-target: 36px;
+  --icon-sm: 15px;
+  --icon-md: 18px;
+  --content-narrow: 720px;
+  --dialog-width: 660px;
+  --chart-height: 220px;
+  --nav-height: 54px;
+  --color-overlay: rgba(14, 13, 12, 0.66);
+  --color-skeleton: #3c3a35;
+  --radius-card: 10px;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
+  --rule-heavy: 3px;
+  --shadow-card: none;
+
+  /* 兼容旧令牌 */
+  --color-matrix: var(--color-paper);
+  --color-matrix-surface: var(--q4-bg);
+  --color-matrix-surface-active: var(--color-paper-3);
+  --color-matrix-grid: rgba(255, 255, 255, 0.06);
+  --color-matrix-glow: rgba(156, 199, 232, 0.12);
+  --color-quadrant-q1: var(--q1);
+  --color-quadrant-q2: var(--q2);
+  --color-quadrant-q3: var(--q3);
+  --color-quadrant-q4: var(--q4);
+  --matrix-grid-size: 40px;
+  --dur-matrix: 560ms;
+  --dur-stagger: 70ms;
+}
+
+/* 纸本（浅色） */
+html[data-theme='light'] {
+  color-scheme: light;
+
+  --color-paper: #f2eee4;
+  --color-paper-2: #fbf8f1;
+  --color-paper-3: #f0eade;
+  --color-paper-4: #e6dfd0;
+  --color-ink: #221f18;
+  --color-ink-2: #3b362c;
+  --color-muted: #5d584d;
+  --color-faint: #8c8677;
+  --color-rule: #ded6c5;
+  --color-rule-2: #c9c0ac;
+  --color-accent: #2f6a8d;
+  --color-accent-ink: #f7fbfd;
+  --color-accent-soft: rgba(47, 106, 141, 0.1);
+  --color-focus: #2f6a8d;
+  --color-task-bg: rgba(255, 255, 255, 0.72);
+  --color-task-bg-hover: #ffffff;
+  --shadow-panel: 0 18px 44px rgba(60, 50, 34, 0.14);
+  --color-overlay: rgba(40, 34, 24, 0.42);
+  --color-skeleton: #e6dfd0;
+  --color-matrix-grid: rgba(0, 0, 0, 0.05);
+  --color-error: #a63e38;
+  --color-success: #2f7a58;
+  --color-warning: #8a5f14;
+
+  --q1: #a63e38;
+  --q1-bg: #f9e8e4;
+  --q1-rule: #e6b8b1;
+  --q2: #2d6484;
+  --q2-bg: #e8f1f7;
+  --q2-rule: #b6d0e2;
+  --q3: #8a5f14;
+  --q3-bg: #f8efd8;
+  --q3-rule: #e3ce9f;
+  --q4: #6a655b;
+  --q4-bg: #eeeade;
+  --q4-rule: #d3cdbd;
+}

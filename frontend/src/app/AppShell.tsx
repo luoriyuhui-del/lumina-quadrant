@@ -1,0 +1,214 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  CaretLeft,
+  CaretRight,
+  ChartLine,
+  Moon,
+  Notebook,
+  SignOut,
+  SquaresFour,
+  Sun,
+  SunHorizon,
+} from '@phosphor-icons/react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from './auth-context'
+import { Button } from '../components/Button'
+
+const links = [
+  { to: '/today', label: '今日', icon: SunHorizon },
+  { to: '/tasks', label: '任务', icon: SquaresFour },
+  { to: '/review', label: '复盘', icon: Notebook },
+  { to: '/trends', label: '趋势', icon: ChartLine },
+]
+
+type Theme = 'dark' | 'light'
+
+function readTheme(): Theme {
+  try {
+    return localStorage.getItem('lumina-theme') === 'light' ? 'light' : 'dark'
+  } catch {
+    return 'dark'
+  }
+}
+
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem('lumina-sidebar') === 'collapsed'
+  } catch {
+    return false
+  }
+}
+
+export function AppShell() {
+  const [loggingOut, setLoggingOut] = useState(false)
+  const [theme, setTheme] = useState<Theme>(readTheme)
+  const [collapsed, setCollapsed] = useState<boolean>(readCollapsed)
+  const contentRef = useRef<HTMLElement>(null)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { user, logout } = useAuth()
+
+  useEffect(() => {
+    const current =
+      links.find((link) => link.to === location.pathname)?.label ?? '今日'
+    document.title = `${current} · Lumina Quadrant`
+    contentRef.current?.scrollTo({ top: 0 })
+  }, [location.pathname])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try {
+      localStorage.setItem('lumina-theme', theme)
+    } catch {
+      /* 隐私模式下忽略 */
+    }
+  }, [theme])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'lumina-sidebar',
+        collapsed ? 'collapsed' : 'expanded',
+      )
+    } catch {
+      /* 隐私模式下忽略 */
+    }
+  }, [collapsed])
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null
+      const typing =
+        !!target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      if (typing || event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.key === '[') {
+        event.preventDefault()
+        setCollapsed((current) => !current)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  async function signOut() {
+    setLoggingOut(true)
+    try {
+      await logout()
+      navigate('/login', { replace: true })
+    } finally {
+      setLoggingOut(false)
+    }
+  }
+
+  return (
+    <div className={`app-shell${collapsed ? ' is-collapsed' : ''}`}>
+      <aside className="sidebar">
+        <NavLink
+          to="/today"
+          className="brand"
+          aria-label="Lumina Quadrant 今日"
+        >
+          <span className="brand__mark" aria-hidden="true" />
+          <span className="brand__text">
+            <span className="brand__name">Lumina Quadrant</span>
+            <span className="brand__sub">四象限任务台</span>
+          </span>
+        </NavLink>
+
+        <nav className="nav" id="main-navigation" aria-label="主导航">
+          {links.map((link) => {
+            const Icon = link.icon
+            return (
+              <NavLink
+                key={link.to}
+                to={link.to}
+                aria-label={link.label}
+                title={link.label}
+                className={({ isActive }) =>
+                  isActive ? 'nav__item nav__item--active' : 'nav__item'
+                }
+              >
+                <Icon size={15} aria-hidden="true" />
+                <span>{link.label}</span>
+              </NavLink>
+            )
+          })}
+        </nav>
+
+        <button
+          type="button"
+          className="sidebar__toggle"
+          onClick={() => setCollapsed((current) => !current)}
+          aria-expanded={!collapsed}
+          aria-controls="main-navigation"
+          aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
+          title={collapsed ? '展开侧栏（[）' : '收起侧栏（[）'}
+        >
+          {collapsed ? (
+            <CaretRight size={12} aria-hidden="true" />
+          ) : (
+            <CaretLeft size={12} aria-hidden="true" />
+          )}
+          <span>{collapsed ? '展开' : '收起侧栏'}</span>
+          {!collapsed && <kbd>[</kbd>}
+        </button>
+
+        <div className="sidebar__rule" />
+
+        <div className="sidebar__foot">
+          <span className="sidebar__user">
+            <strong>{user?.username}</strong>
+          </span>
+          <div className="sidebar__actions">
+            <Button
+              variant="text"
+              className="icon-button"
+              onClick={() =>
+                setTheme((current) => (current === 'dark' ? 'light' : 'dark'))
+              }
+              aria-label={
+                theme === 'dark' ? '切换到纸本主题' : '切换到墨色主题'
+              }
+              title={theme === 'dark' ? '纸本主题' : '墨色主题'}
+            >
+              {theme === 'dark' ? (
+                <Sun size={15} aria-hidden="true" />
+              ) : (
+                <Moon size={15} aria-hidden="true" />
+              )}
+            </Button>
+            <Button
+              variant="text"
+              className="icon-button"
+              loading={loggingOut}
+              onClick={signOut}
+              aria-label="退出登录"
+              title="退出登录"
+            >
+              <SignOut size={15} aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      </aside>
+
+      <div className="main">
+        <main
+          ref={contentRef}
+          className={`main-content ${
+            location.pathname === '/tasks' ? 'main-content--board' : ''
+          }`}
+        >
+          <Outlet />
+        </main>
+        <footer className="app-footer">
+          <span>数据存在你自己的服务器上 · 不经过第三方</span>
+          <span>Lumina Quadrant · 设计语言参考 Vesper Quadra</span>
+        </footer>
+      </div>
+    </div>
+  )
+}

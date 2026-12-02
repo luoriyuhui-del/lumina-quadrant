@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+target/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+application-local.yml
+application-local.yaml
+application-local.properties
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# E2E 本地凭据（只保留示例文件）
+.env.e2e
+!.env.e2e.example
+
+# 本地生成物与个人材料，不属于项目源码
+output/
+.workbuddy/
+.hallmark/
+.spec-workflow/
+.agents/
+frontend/.shots/
+frontend/test-results/
+frontend/playwright-report/
+frontend/coverage/
+
+# 内部工作笔记：含本地账号名、真实任务 ID、环境与验收细节，不进入公开仓库
+docs/PROJECT_MEMORY.md

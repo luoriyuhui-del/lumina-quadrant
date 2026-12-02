@@ -1,5 +1,7 @@
 # Lumina Quadrant 2.0
 
+[![CI](https://github.com/luoriyuhui-del/lumina-quadrant/actions/workflows/ci.yml/badge.svg)](https://github.com/luoriyuhui-del/lumina-quadrant/actions/workflows/ci.yml)
+
 **一款融合 AI 大模型与「低启动阻力」设计哲学的全栈四象限个人效能工作台**（Web 桌面工作台 + 微信小程序双端独立设计）。
 
 > 核心闭环：**自然语言捕获与分象限 → 2 分钟低阻力执行 → AI 每日 / 每周复盘 → 长期趋势反馈**
@@ -27,7 +29,7 @@
 ### 3. 工程级全栈亮点
 
 - **多用户 + 一键隔离 Demo 沙盒**：支持标准注册/登录，同时提供「一键进入演示空间」，自动创建独立临时账户并预置 14 天仿真任务、复盘、专注记录与典型卡壳任务，支持随时重置与定时自动清理。
-- **双轨无破坏鉴权**：Web 端使用 `HttpOnly + SameSite=Strict` 服务端 Session Cookie；微信小程序端使用无状态 `Authorization: Bearer <token>`，同一套 Spring Security 过滤链无缝兼容。
+- **双轨无破坏鉴权 + Redis 生产级落地**：Web 端使用 `HttpOnly + SameSite=Strict` 服务端 Session Cookie；微信小程序端使用 `Authorization: Bearer <token>` 并持久化至 Redis（7 天 TTL + 主动吊销，后端重启不掉线）；AI 限流采用 **Redis ZSET + 原子 Lua 脚本**实现分布式滑动窗口限流，同时支持 Redis 故障自动优雅降级为内存模式。
 - **低启动阻力与专注闭环**：支持「2 分钟起步」沉浸式专注计时并落库汇总，支持任务完成/取消后重新打开（Reopen）与顺延次数原子追踪。
 - **严格时区与并发口径**：数据库统一以 UTC `TIMESTAMP(6)` 存储，业务日界统一按 `Asia/Shanghai` 计算；任务状态机采用带原状态的条件更新实现乐观并发控制。
 
@@ -38,11 +40,11 @@
 | 层级 | 核心选型 |
 |---|---|
 | **后端服务** | Java 21（虚拟线程异步 SSE）、Spring Boot 4.1.2、Spring Security、MyBatis-Plus、Flyway（V1–V7） |
-| **数据与缓存** | MySQL 8.0（`utf8mb4` + `+08:00` 会话对齐）、Redis 7.2（AOF + 密码保护） |
+| **数据与缓存** | MySQL 8.0（`utf8mb4` + `+08:00` 会话对齐）、Redis 7.2（AOF 持久化、Bearer Token 存储与原子 Lua 分布式限流） |
 | **AI 编排层** | JDK 21 原生 `HttpClient`（零重型 SDK 依赖）、版本化中文 Prompt 模板、用户级滑动窗口限流与审计表 |
 | **Web 前端** | React 19、TypeScript、Vite 8、React Router、dnd-kit、Phosphor Icons、Vitest、Playwright |
 | **微信小程序** | uni-app (Vue 3 + TypeScript + Vite)、Wot Design Uni、Pinia、跨端 SSE 适配器（H5 `fetch` / 微信 `enableChunked`） |
-| **工程化部署** | 多阶段 `Dockerfile`（JRE 21 Alpine / Nginx 1.27 Alpine 防缓冲 SSE 代理）、Docker Compose 生产/开发分离 |
+| **工程化部署** | 多阶段 `Dockerfile`（JRE 21 Alpine / Nginx 1.27 Alpine 防缓冲 SSE 代理）、Docker Compose 生产/开发分离、GitHub Actions 四路并行 CI |
 
 ---
 

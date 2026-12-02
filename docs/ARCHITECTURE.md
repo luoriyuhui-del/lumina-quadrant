@@ -30,7 +30,7 @@ flowchart TB
 
     subgraph Infra["独立数据与外部能力"]
         MySQL[("MySQL 8.0\nUTC TIMESTAMP + Asia/Shanghai\nFlyway V1-V7")]
-        Redis[("Redis 7.2\nAOF 持久化 / 缓存预留")]
+        Redis[("Redis 7.2\nBearer Token 7天持久化\nAI ZSET + 原子 Lua 限流")]
         LLM["OpenAI 兼容大模型 API\nDeepSeek / Qwen / OpenAI / Ollama"]
     end
 
@@ -38,13 +38,14 @@ flowchart TB
     MP -->|"Authorization: Bearer"| Nginx
     Nginx --> Backend
     Auth --> MySQL
+    Auth -->|"Token 存取/吊销 (异常优雅降级)"| Redis
     Task --> MySQL
     Focus --> MySQL
     Review --> MySQL
     Stats --> MySQL
     AI --> MySQL
+    AI -->|"ZSET Lua 滑动窗口限流"| Redis
     AI -.->|"无 Key 时自动降级 HeuristicDemoProvider"| LLM
-    Backend -.-> Redis
 ```
 
 ---

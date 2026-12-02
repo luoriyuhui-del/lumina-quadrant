@@ -81,7 +81,7 @@
 
 - Prompt 模板集中存放于 `backend/src/main/resources/prompts/`（`capture-parse.md`、`task-unstuck.md`、`review-daily.md`、`review-weekly.md`），便于独立版本化迭代。
 - `OpenAiCompatibleClient` 自动清洗模型输出的 Markdown JSON 代码围栏，并在上游不支持 `response_format` 返回 `400` 时自动降级重试。
-- `AiRateLimiter` 按用户维度实施每小时滑动窗口限流，超限返回 `429`。
+- `AiRateLimiter` 基于 **Redis `ZSET` + 原子 Lua 脚本**（`lumina:ai:rl:{userId}`）实现分布式小时级滑动窗口限流，超限返回 `429`；`AuthTokenService` 将小程序 Bearer Token 持久化至 Redis（`lumina:auth:token:{token}`，7 天 TTL + 登出主动吊销）。两者均支持 `LUMINA_REDIS_ENABLED=false` 开关及 Redis 短时不可用时自动降级回内存模式，保障单测零外部依赖与线上防雪崩。
 
 ---
 

@@ -10,11 +10,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -34,8 +34,23 @@ public class TaskController {
       @RequestParam(required = false) TaskStatus status,
       @RequestParam(required = false) Quadrant quadrant,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-          LocalDate plannedDate) {
-    return ResponseEntity.ok(taskService.list(principal.getId(), status, quadrant, plannedDate));
+          LocalDate plannedDate,
+      @RequestParam(required = false) Integer limit) {
+    return ResponseEntity.ok(
+        taskService.list(principal.getId(), status, quadrant, plannedDate, limit));
+  }
+
+  @GetMapping("/page")
+  public ResponseEntity<TaskPageResponse> listPage(
+      @AuthenticationPrincipal OwnerPrincipal principal,
+      @RequestParam(required = false) TaskStatus status,
+      @RequestParam(required = false) Quadrant quadrant,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          LocalDate plannedDate,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "50") int size) {
+    return ResponseEntity.ok(
+        taskService.listPage(principal.getId(), status, quadrant, plannedDate, page, size));
   }
 
   @PostMapping
@@ -66,7 +81,10 @@ public class TaskController {
     return ResponseEntity.ok(taskService.get(principal.getId(), id));
   }
 
-  @PatchMapping("/{id}")
+  // 同时兼容 Web 端 PATCH 与微信小程序原生 PUT（部分微信基础库不支持 PATCH）
+  @RequestMapping(
+      value = "/{id}",
+      method = {RequestMethod.PATCH, RequestMethod.PUT})
   public ResponseEntity<TaskResponse> update(
       @AuthenticationPrincipal OwnerPrincipal principal,
       @PathVariable Long id,

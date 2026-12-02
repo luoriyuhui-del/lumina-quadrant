@@ -147,7 +147,7 @@ public class AuthService {
     SecurityContextHolder.setContext(context);
     securityContextRepository.saveContext(context, servletRequest, servletResponse);
     OwnerPrincipal principal = (OwnerPrincipal) authentication.getPrincipal();
-    String token = tokenService.issue(principal.getId());
+    String token = tokenService.issue(principal);
     return AuthUserResponse.withToken(principal, token);
   }
 }

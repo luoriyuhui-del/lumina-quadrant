@@ -35,16 +35,21 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
       throws ServletException, IOException {
     if (SecurityContextHolder.getContext().getAuthentication() == null) {
       String token = extractBearerToken(request);
-      Long userId = tokenService.resolveUserId(token);
-      if (userId != null) {
-        UserEntity user = userMapper.selectById(userId);
-        if (user != null) {
-          OwnerPrincipal principal = OwnerPrincipal.from(user);
-          UsernamePasswordAuthenticationToken authentication =
-              UsernamePasswordAuthenticationToken.authenticated(
-                  principal, null, principal.getAuthorities());
-          SecurityContextHolder.getContext().setAuthentication(authentication);
+      OwnerPrincipal principal = tokenService.resolvePrincipal(token);
+      if (principal == null) {
+        Long userId = tokenService.resolveUserId(token);
+        if (userId != null) {
+          UserEntity user = userMapper.selectById(userId);
+          if (user != null) {
+            principal = OwnerPrincipal.from(user);
+          }
         }
+      }
+      if (principal != null) {
+        UsernamePasswordAuthenticationToken authentication =
+            UsernamePasswordAuthenticationToken.authenticated(
+                principal, null, principal.getAuthorities());
+        SecurityContextHolder.getContext().setAuthentication(authentication);
       }
     }
     filterChain.doFilter(request, response);

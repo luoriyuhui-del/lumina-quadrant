@@ -3,7 +3,9 @@ package com.luminaquadrant.task;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.luminaquadrant.common.api.ApiException;
+import com.luminaquadrant.config.RedisProperties;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -13,7 +15,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +29,11 @@ import org.springframework.util.StringUtils;
 @Service
 public class TaskService {
 
+  private static final Logger log = LoggerFactory.getLogger(TaskService.class);
   public static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
+  private static final int DEFAULT_LIST_LIMIT = 500;
+  private static final int MAX_LIST_LIMIT = 1000;
+  private static final int MAX_PAGE_SIZE = 100;
   private static final Set<TaskStatus> ACTIVE_STATUSES =
       EnumSet.of(TaskStatus.TODO, TaskStatus.IN_PROGRESS);
   private static final Set<TaskStatus> CLOSED_STATUSES =
@@ -32,29 +43,85 @@ public class TaskService {
   private final TaskMapper taskMapper;
   private final Clock clock;
   private final TaskDetailsService detailsService;
+  private final RedisProperties redisProperties;
+  private final StringRedisTemplate redisTemplate;
+
+  @Autowired
+  public TaskService(
+      TaskMapper taskMapper,
+      Clock clock,
+      RedisProperties redisProperties,
+      ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
+    this(taskMapper, clock, redisProperties, redisTemplateProvider.getIfAvailable());
+  }
 
   public TaskService(TaskMapper taskMapper, Clock clock) {
+    this(taskMapper, clock, disabledRedis(), (StringRedisTemplate) null);
+  }
+
+  TaskService(
+      TaskMapper taskMapper,
+      Clock clock,
+      RedisProperties redisProperties,
+      StringRedisTemplate redisTemplate) {
     this.taskMapper = taskMapper;
     this.clock = clock;
     this.detailsService = new TaskDetailsService(taskMapper, clock);
+    this.redisProperties = redisProperties;
+    this.redisTemplate = redisTemplate;
   }
 
   public List<TaskResponse> list(
       Long userId, TaskStatus status, Quadrant quadrant, LocalDate plannedDate) {
+    return list(userId, status, quadrant, plannedDate, null);
+  }
+
+  public List<TaskResponse> list(
+      Long userId, TaskStatus status, Quadrant quadrant, LocalDate plannedDate, Integer limit) {
     ensureRecurringInstances(userId, today());
-    var query =
-        Wrappers.<TaskEntity>lambdaQuery()
-            .eq(TaskEntity::getUserId, userId)
-            .eq(status != null, TaskEntity::getStatus, status)
-            .eq(
-                quadrant != null,
-                TaskEntity::getImportant,
-                quadrant != null && quadrant.important())
-            .eq(quadrant != null, TaskEntity::getUrgent, quadrant != null && quadrant.urgent())
-            .eq(plannedDate != null, TaskEntity::getPlannedDate, plannedDate);
-    List<TaskEntity> tasks = taskMapper.selectList(query);
-    tasks.sort(orderComparator());
-    return tasks.stream().map(TaskResponse::from).toList();
+    int resolvedLimit =
+        limit == null ? DEFAULT_LIST_LIMIT : Math.max(1, Math.min(limit, MAX_LIST_LIMIT));
+    var query = buildListQuery(userId, status, quadrant, plannedDate);
+    List<TaskEntity> raw = taskMapper.selectList(query);
+    List<TaskEntity> tasks = raw == null ? List.of() : new java.util.ArrayList<>(raw);
+    if (tasks instanceof java.util.ArrayList<TaskEntity>) {
+      tasks.sort(orderComparator());
+    }
+    return tasks.stream().limit(resolvedLimit).map(TaskResponse::from).toList();
+  }
+
+  public TaskPageResponse listPage(
+      Long userId,
+      TaskStatus status,
+      Quadrant quadrant,
+      LocalDate plannedDate,
+      int page,
+      int size) {
+    ensureRecurringInstances(userId, today());
+    int safePage = Math.max(0, page);
+    int safeSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
+    var query = buildListQuery(userId, status, quadrant, plannedDate);
+    List<TaskEntity> raw = taskMapper.selectList(query);
+    List<TaskEntity> tasks = raw == null ? List.of() : new java.util.ArrayList<>(raw);
+    if (tasks instanceof java.util.ArrayList<TaskEntity>) {
+      tasks.sort(orderComparator());
+    }
+    long total = tasks.size();
+    int fromIndex = Math.min(safePage * safeSize, tasks.size());
+    int toIndex = Math.min(fromIndex + safeSize, tasks.size());
+    List<TaskResponse> items =
+        tasks.subList(fromIndex, toIndex).stream().map(TaskResponse::from).toList();
+    return new TaskPageResponse(items, safePage, safeSize, total, toIndex < total);
+  }
+
+  private com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<TaskEntity>
+      buildListQuery(Long userId, TaskStatus status, Quadrant quadrant, LocalDate plannedDate) {
+    return Wrappers.<TaskEntity>lambdaQuery()
+        .eq(TaskEntity::getUserId, userId)
+        .eq(status != null, TaskEntity::getStatus, status)
+        .eq(quadrant != null, TaskEntity::getImportant, quadrant != null && quadrant.important())
+        .eq(quadrant != null, TaskEntity::getUrgent, quadrant != null && quadrant.urgent())
+        .eq(plannedDate != null, TaskEntity::getPlannedDate, plannedDate);
   }
 
   public TaskResponse create(Long userId, CreateTaskRequest request) {
@@ -68,6 +135,9 @@ public class TaskService {
     detailsService.applyCreate(task, userId, request);
     task.setSortOrder(nextOrder(userId, task.getImportant(), task.getUrgent()));
     taskMapper.insert(task);
+    if (!"never".equals(task.getRepeatFreq())) {
+      invalidateRecurringCache(userId);
+    }
     return TaskResponse.from(task);
   }
 
@@ -102,7 +172,12 @@ public class TaskService {
       task.setSortOrder(nextOrder(userId, current.important(), current.urgent()));
       changed = true;
     }
-    if (changed) taskMapper.update(null, mutableUpdate(userId, task));
+    if (changed) {
+      taskMapper.update(null, mutableUpdate(userId, task));
+      if (!"never".equals(task.getRepeatFreq())) {
+        invalidateRecurringCache(userId);
+      }
+    }
     return TaskResponse.from(task);
   }
 
@@ -260,6 +335,10 @@ public class TaskService {
    * <p>幂等性靠日期自证：新实例的计划日期就是「本该到今天为止的最近一次」， 下一次进来时它还没完成、日期也不早于今天，就不会再生成第二个。
    */
   private void ensureRecurringInstances(Long userId, LocalDate today) {
+    String cacheKey = recurringCacheKey(userId, today);
+    if (isRecurringCheckedToday(cacheKey)) {
+      return;
+    }
     List<TaskEntity> recurring =
         taskMapper.selectList(
             Wrappers.<TaskEntity>lambdaQuery()
@@ -267,7 +346,10 @@ public class TaskService {
                 .ne(TaskEntity::getRepeatFreq, "never")
                 .ne(TaskEntity::getStatus, TaskStatus.CANCELLED)
                 .isNotNull(TaskEntity::getPlannedDate));
-    if (recurring.isEmpty()) return;
+    if (recurring.isEmpty()) {
+      markRecurringCheckedToday(cacheKey, today);
+      return;
+    }
 
     // 按系列归组，取计划日期最新的那条当种子
     Map<String, TaskEntity> newestPerSeries = new HashMap<>();
@@ -287,6 +369,54 @@ public class TaskService {
       if (next == null) continue;
       spawnInstance(userId, seed, next, entry.getKey());
     }
+    markRecurringCheckedToday(cacheKey, today);
+  }
+
+  private String recurringCacheKey(Long userId, LocalDate today) {
+    return redisProperties.resolvedKeyPrefix() + ":recurring:done:" + userId + ":" + today;
+  }
+
+  private boolean isRecurringCheckedToday(String key) {
+    if (!useRedis()) return false;
+    try {
+      return Boolean.TRUE.equals(redisTemplate.hasKey(key));
+    } catch (RuntimeException ex) {
+      log.debug("Redis recurring cache check failed: {}", ex.getMessage());
+      return false;
+    }
+  }
+
+  private void markRecurringCheckedToday(String key, LocalDate today) {
+    if (!useRedis()) return;
+    try {
+      Instant nextMidnight = today.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant();
+      Duration ttl = Duration.between(clock.instant(), nextMidnight).plusMinutes(5);
+      if (ttl.isNegative() || ttl.isZero()) {
+        ttl = Duration.ofHours(1);
+      }
+      redisTemplate.opsForValue().set(key, "1", ttl);
+    } catch (RuntimeException ex) {
+      log.debug("Redis recurring cache write failed: {}", ex.getMessage());
+    }
+  }
+
+  private void invalidateRecurringCache(Long userId) {
+    if (!useRedis()) return;
+    try {
+      redisTemplate.delete(recurringCacheKey(userId, today()));
+    } catch (RuntimeException ex) {
+      log.debug("Redis recurring cache invalidation failed: {}", ex.getMessage());
+    }
+  }
+
+  private boolean useRedis() {
+    return redisProperties != null && redisProperties.isEnabled() && redisTemplate != null;
+  }
+
+  private static RedisProperties disabledRedis() {
+    RedisProperties props = new RedisProperties();
+    props.setEnabled(false);
+    return props;
   }
 
   private static boolean isLater(TaskEntity candidate, TaskEntity current) {

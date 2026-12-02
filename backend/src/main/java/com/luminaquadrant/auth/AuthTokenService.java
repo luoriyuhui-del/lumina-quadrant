@@ -15,11 +15,14 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * 面向微信小程序等无 Cookie 客户端的轻量 Bearer Token 服务，与 Web 端 Session Cookie 并行互不干扰。
  *
- * <p>优先将令牌写入 Redis（带 7 天 TTL 与主动吊销），实现后端重启不掉线与多实例共享；当 Redis 关闭或短时异常时自动优雅降级为本地内存存储。
+ * <p>优先将 Principal 轻量快照写入 Redis（带 7 天 TTL 与主动吊销），实现后端重启不掉线、多实例共享且热路径 0 次 MySQL 查询；当 Redis
+ * 关闭或短时异常时自动优雅降级为本地内存存储。
  */
 @Service
 public class AuthTokenService {
@@ -27,6 +30,7 @@ public class AuthTokenService {
   private static final Logger log = LoggerFactory.getLogger(AuthTokenService.class);
   private static final Duration TOKEN_TTL = Duration.ofDays(7);
   private static final SecureRandom RANDOM = new SecureRandom();
+  private static final ObjectMapper MAPPER = new ObjectMapper();
 
   private final Clock clock;
   private final RedisProperties redisProperties;
@@ -52,13 +56,28 @@ public class AuthTokenService {
     this.redisTemplate = redisTemplate;
   }
 
+  public String issue(OwnerPrincipal principal) {
+    TokenSnapshot snapshot =
+        new TokenSnapshot(
+            principal.getId(),
+            principal.getUsername(),
+            principal.getDisplayName(),
+            principal.isDemo());
+    return issueSnapshot(snapshot);
+  }
+
   public String issue(Long userId) {
+    return issueSnapshot(new TokenSnapshot(userId, null, null, false));
+  }
+
+  private String issueSnapshot(TokenSnapshot snapshot) {
     byte[] bytes = new byte[32];
     RANDOM.nextBytes(bytes);
     String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    String serialized = serialize(snapshot);
     if (useRedis()) {
       try {
-        redisTemplate.opsForValue().set(tokenKey(token), String.valueOf(userId), TOKEN_TTL);
+        redisTemplate.opsForValue().set(tokenKey(token), serialized, TOKEN_TTL);
         return token;
       } catch (RuntimeException ex) {
         log.warn(
@@ -66,20 +85,35 @@ public class AuthTokenService {
             ex.getMessage());
       }
     }
-    fallbackStore.put(token, new TokenEntry(userId, clock.instant().plus(TOKEN_TTL)));
+    fallbackStore.put(token, new TokenEntry(snapshot, clock.instant().plus(TOKEN_TTL)));
     return token;
   }
 
+  /** 零 DB 查询优先解析完整 Principal 快照；旧格式仅含 userId 时返回 null，由过滤器兜底查库。 */
+  public OwnerPrincipal resolvePrincipal(String token) {
+    TokenSnapshot snapshot = resolveSnapshot(token);
+    if (snapshot == null || !StringUtils.hasText(snapshot.username())) {
+      return null;
+    }
+    return new OwnerPrincipal(
+        snapshot.userId(), snapshot.username(), snapshot.displayName(), "", snapshot.demo());
+  }
+
   public Long resolveUserId(String token) {
+    TokenSnapshot snapshot = resolveSnapshot(token);
+    return snapshot == null ? null : snapshot.userId();
+  }
+
+  private TokenSnapshot resolveSnapshot(String token) {
     if (!StringUtils.hasText(token)) {
       return null;
     }
     String normalized = token.trim();
     if (useRedis()) {
       try {
-        String rawUserId = redisTemplate.opsForValue().get(tokenKey(normalized));
-        if (StringUtils.hasText(rawUserId)) {
-          return Long.parseLong(rawUserId.trim());
+        String raw = redisTemplate.opsForValue().get(tokenKey(normalized));
+        if (StringUtils.hasText(raw)) {
+          return deserialize(raw.trim());
         }
       } catch (RuntimeException ex) {
         log.warn(
@@ -119,7 +153,7 @@ public class AuthTokenService {
     return redisProperties != null && redisProperties.isEnabled() && redisTemplate != null;
   }
 
-  private Long resolveFromFallback(String token) {
+  private TokenSnapshot resolveFromFallback(String token) {
     TokenEntry entry = fallbackStore.get(token);
     if (entry == null) {
       return null;
@@ -128,7 +162,40 @@ public class AuthTokenService {
       fallbackStore.remove(token);
       return null;
     }
-    return entry.userId();
+    return entry.snapshot();
+  }
+
+  private static String serialize(TokenSnapshot snapshot) {
+    if (!StringUtils.hasText(snapshot.username())) {
+      return String.valueOf(snapshot.userId());
+    }
+    try {
+      return MAPPER.writeValueAsString(snapshot);
+    } catch (Exception ex) {
+      return String.valueOf(snapshot.userId());
+    }
+  }
+
+  private static TokenSnapshot deserialize(String raw) {
+    if (raw.startsWith("{")) {
+      try {
+        JsonNode node = MAPPER.readTree(raw);
+        if (node.has("userId")) {
+          return new TokenSnapshot(
+              node.path("userId").asLong(),
+              node.path("username").asString(null),
+              node.path("displayName").asString(null),
+              node.path("demo").asBoolean(false));
+        }
+      } catch (Exception ignored) {
+        return null;
+      }
+    }
+    try {
+      return new TokenSnapshot(Long.parseLong(raw), null, null, false);
+    } catch (NumberFormatException ignored) {
+      return null;
+    }
   }
 
   private static RedisProperties disabledRedis() {
@@ -137,5 +204,7 @@ public class AuthTokenService {
     return props;
   }
 
-  private record TokenEntry(Long userId, Instant expiresAt) {}
+  record TokenSnapshot(Long userId, String username, String displayName, boolean demo) {}
+
+  private record TokenEntry(TokenSnapshot snapshot, Instant expiresAt) {}
 }

@@ -49,6 +49,33 @@ class AuthTokenServiceRedisTest {
 
   @Test
   @SuppressWarnings("unchecked")
+  void issuesAndResolvesZeroDbPrincipalSnapshotInRedis() {
+    StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
+    ValueOperations<String, String> valueOps = mock(ValueOperations.class);
+    when(redisTemplate.opsForValue()).thenReturn(valueOps);
+
+    RedisProperties props = new RedisProperties();
+    props.setEnabled(true);
+    props.setKeyPrefix("lumina");
+
+    AuthTokenService service = new AuthTokenService(FIXED_CLOCK, props, redisTemplate);
+    OwnerPrincipal principal = new OwnerPrincipal(88L, "demo_01", "体验访客", "", true);
+    String token = service.issue(principal);
+    String expectedKey = "lumina:auth:token:" + token;
+
+    when(valueOps.get(expectedKey))
+        .thenReturn(
+            "{\"userId\":88,\"username\":\"demo_01\",\"displayName\":\"体验访客\",\"demo\":true}");
+
+    OwnerPrincipal resolved = service.resolvePrincipal(token);
+    assertThat(resolved).isNotNull();
+    assertThat(resolved.getId()).isEqualTo(88L);
+    assertThat(resolved.getUsername()).isEqualTo("demo_01");
+    assertThat(resolved.isDemo()).isTrue();
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
   void gracefullyFallsBackToMemoryWhenRedisIsUnavailable() {
     StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
     ValueOperations<String, String> valueOps = mock(ValueOperations.class);

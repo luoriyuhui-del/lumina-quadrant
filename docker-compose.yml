@@ -1,0 +1,64 @@
+name: lumina-quadrant
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: lumina-mysql
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${LUMINA_MYSQL_ROOT_PASSWORD:-lumina_root_dev_2026}
+      MYSQL_DATABASE: ${LUMINA_MYSQL_DATABASE:-lumina_quadrant}
+      MYSQL_USER: ${LUMINA_MYSQL_USER:-lumina}
+      MYSQL_PASSWORD: ${LUMINA_MYSQL_PASSWORD:-lumina_dev_2026}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+    ports:
+      - "127.0.0.1:3308:3306"
+    volumes:
+      - lumina_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    networks:
+      - lumina-net
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: lumina-redis
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      LUMINA_REDIS_PASSWORD: ${LUMINA_REDIS_PASSWORD:-lumina_redis_dev_2026}
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --requirepass "$$LUMINA_REDIS_PASSWORD"
+    ports:
+      - "127.0.0.1:16380:6379"
+    volumes:
+      - lumina_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$LUMINA_REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - lumina-net
+
+volumes:
+  lumina_mysql_data:
+    name: lumina_mysql_data
+  lumina_redis_data:
+    name: lumina_redis_data
+
+networks:
+  lumina-net:
+    name: lumina-net
+    driver: bridge

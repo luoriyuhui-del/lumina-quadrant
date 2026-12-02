@@ -14,6 +14,7 @@ target/
 .env
 .env.*
 !.env.example
+!.env.prod.example
 application-local.yml
 application-local.yaml
 application-local.properties
@@ -38,5 +39,6 @@ frontend/test-results/
 frontend/playwright-report/
 frontend/coverage/
 
-# 内部工作笔记：含本地账号名、真实任务 ID、环境与验收细节，不进入公开仓库
+# 内部工作笔记与纯本地 Obsidian 知识库，不进入公开仓库
 docs/PROJECT_MEMORY.md
+docs/obsidian-vault/

@@ -1,0 +1,108 @@
+name: lumina-quadrant-prod
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${LUMINA_MYSQL_ROOT_PASSWORD:-lumina_prod_root_2026}
+      MYSQL_DATABASE: ${LUMINA_MYSQL_DATABASE:-lumina_quadrant}
+      MYSQL_USER: ${LUMINA_MYSQL_USER:-lumina}
+      MYSQL_PASSWORD: ${LUMINA_MYSQL_PASSWORD:-lumina_prod_db_2026}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+    volumes:
+      - lumina_prod_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    networks:
+      - lumina-prod-net
+
+  redis:
+    image: redis:7.2-alpine
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      LUMINA_REDIS_PASSWORD: ${LUMINA_REDIS_PASSWORD:-lumina_prod_redis_2026}
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --requirepass "$$LUMINA_REDIS_PASSWORD"
+    volumes:
+      - lumina_prod_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$LUMINA_REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - lumina-prod-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      LUMINA_DB_URL: jdbc:mysql://mysql:3306/${LUMINA_MYSQL_DATABASE:-lumina_quadrant}?useUnicode=true&characterEncoding=utf8&connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&useSSL=false
+      LUMINA_DB_USERNAME: ${LUMINA_MYSQL_USER:-lumina}
+      LUMINA_DB_PASSWORD: ${LUMINA_MYSQL_PASSWORD:-lumina_prod_db_2026}
+      LUMINA_OWNER_USERNAME: ${LUMINA_OWNER_USERNAME:-owner}
+      LUMINA_OWNER_PASSWORD: ${LUMINA_OWNER_PASSWORD:-lumina123456}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      LUMINA_AI_ENABLED: ${LUMINA_AI_ENABLED:-true}
+      LUMINA_AI_BASE_URL: ${LUMINA_AI_BASE_URL:-https://api.deepseek.com/v1}
+      LUMINA_AI_API_KEY: ${LUMINA_AI_API_KEY:-}
+      LUMINA_AI_MODEL: ${LUMINA_AI_MODEL:-deepseek-chat}
+      LUMINA_AI_TIMEOUT_SECONDS: ${LUMINA_AI_TIMEOUT_SECONDS:-45}
+      LUMINA_AI_RATE_LIMIT_PER_HOUR: ${LUMINA_AI_RATE_LIMIT_PER_HOUR:-30}
+      LUMINA_AI_DEMO_FALLBACK: ${LUMINA_AI_DEMO_FALLBACK:-true}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8082/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 25s
+    networks:
+      - lumina-prod-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${LUMINA_WEB_PORT:-18088}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - lumina-prod-net
+
+volumes:
+  lumina_prod_mysql_data:
+  lumina_prod_redis_data:
+
+networks:
+  lumina-prod-net:
+    driver: bridge

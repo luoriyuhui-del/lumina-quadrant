@@ -18,9 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
   private final AuthService authService;
+  private final AuthIpRateLimiter ipRateLimiter;
 
-  public AuthController(AuthService authService) {
+  public AuthController(AuthService authService, AuthIpRateLimiter ipRateLimiter) {
     this.authService = authService;
+    this.ipRateLimiter = ipRateLimiter;
   }
 
   @PostMapping("/login")
@@ -28,6 +30,7 @@ public class AuthController {
       @Valid @RequestBody LoginRequest request,
       HttpServletRequest servletRequest,
       HttpServletResponse servletResponse) {
+    ipRateLimiter.checkLogin(servletRequest);
     return ResponseEntity.ok(authService.login(request, servletRequest, servletResponse));
   }
 
@@ -36,6 +39,7 @@ public class AuthController {
       @Valid @RequestBody RegisterRequest request,
       HttpServletRequest servletRequest,
       HttpServletResponse servletResponse) {
+    ipRateLimiter.checkRegister(servletRequest);
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(authService.register(request, servletRequest, servletResponse));
   }
@@ -43,6 +47,7 @@ public class AuthController {
   @PostMapping("/demo")
   public ResponseEntity<AuthUserResponse> startDemo(
       HttpServletRequest servletRequest, HttpServletResponse servletResponse) {
+    ipRateLimiter.checkDemo(servletRequest);
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(authService.startDemo(servletRequest, servletResponse));
   }

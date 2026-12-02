@@ -16,7 +16,11 @@ export function apiBaseUrl(): string {
   return ''
   // #endif
   // #ifndef H5
-  return (import.meta.env.VITE_API_BASE as string | undefined) || 'http://127.0.0.1:8082'
+  return (
+    (import.meta.env.VITE_API_BASE_URL as string | undefined) ||
+    (import.meta.env.VITE_API_BASE as string | undefined) ||
+    'http://127.0.0.1:8082'
+  )
   // #endif
 }
 

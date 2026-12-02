@@ -28,7 +28,12 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
-@EnableConfigurationProperties({OwnerProperties.class, AiProperties.class, RedisProperties.class})
+@EnableConfigurationProperties({
+  OwnerProperties.class,
+  AiProperties.class,
+  RedisProperties.class,
+  SecurityProperties.class
+})
 public class SecurityConfig {
 
   @Bean
@@ -45,14 +50,9 @@ public class SecurityConfig {
   }
 
   @Bean
-  CorsConfigurationSource corsConfigurationSource() {
+  CorsConfigurationSource corsConfigurationSource(SecurityProperties securityProperties) {
     CorsConfiguration config = new CorsConfiguration();
-    config.setAllowedOrigins(
-        List.of(
-            "http://localhost:5174",
-            "http://127.0.0.1:5174",
-            "http://localhost:5175",
-            "http://127.0.0.1:5175"));
+    config.setAllowedOrigins(securityProperties.resolvedCorsAllowedOrigins());
     config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
     config.setAllowCredentials(true);
@@ -65,14 +65,18 @@ public class SecurityConfig {
   SecurityFilterChain securityFilterChain(
       HttpSecurity http,
       ApiErrorWriter errorWriter,
+      SecurityProperties securityProperties,
       AuthTokenService tokenService,
       UserMapper userMapper)
       throws Exception {
+    SameOriginWriteFilter sameOriginFilter =
+        new SameOriginWriteFilter(securityProperties, errorWriter);
     BearerTokenAuthenticationFilter bearerFilter =
         new BearerTokenAuthenticationFilter(tokenService, userMapper);
 
     http.cors(Customizer.withDefaults())
         .csrf(csrf -> csrf.disable())
+        .addFilterBefore(sameOriginFilter, UsernamePasswordAuthenticationFilter.class)
         .addFilterBefore(bearerFilter, UsernamePasswordAuthenticationFilter.class)
         .authorizeHttpRequests(
             authorize ->

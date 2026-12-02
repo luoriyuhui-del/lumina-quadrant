@@ -42,8 +42,9 @@ export const luminaApi = {
     request<Task>('/api/tasks', { method: 'POST', data: payload as unknown as Record<string, unknown> }),
   batchCreateTasks: (items: CreateTaskPayload[]) =>
     request<Task[]>('/api/tasks/batch', { method: 'POST', data: { items } }),
+  // 微信小程序原生 wx.request 不保证支持 PATCH，统一走后端兼容的 PUT 接口
   updateTask: (id: number, patch: Record<string, unknown>) =>
-    request<Task>(`/api/tasks/${id}`, { method: 'PATCH', data: patch }),
+    request<Task>(`/api/tasks/${id}`, { method: 'PUT', data: patch }),
   taskAction: (
     id: number,
     action: 'start' | 'complete' | 'cancel' | 'postpone' | 'reopen',

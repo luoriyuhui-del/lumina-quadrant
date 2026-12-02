@@ -1,0 +1,112 @@
+package com.luminaquadrant.config;
+
+import com.luminaquadrant.auth.BearerTokenAuthenticationFilter;
+import com.luminaquadrant.common.api.ApiErrorWriter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.net.URI;
+import java.util.Set;
+import org.springframework.http.HttpHeaders;
+import org.springframework.util.StringUtils;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/**
+ * 双轨精准 CSRF 源站校验过滤器：
+ *
+ * <p>对携带 Authorization: Bearer 的无状态小程序请求直接放行；对依赖 Cookie 会话的浏览器写请求（POST/PUT/PATCH/DELETE）， 若携带
+ * Origin 或 Referer，则强制校验其来源必须匹配当前服务同源或 CORS 白名单，阻断跨站 / 同父域子域 CSRF 攻击。
+ */
+public class SameOriginWriteFilter extends OncePerRequestFilter {
+
+  private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
+
+  private final SecurityProperties securityProperties;
+  private final ApiErrorWriter errorWriter;
+
+  public SameOriginWriteFilter(SecurityProperties securityProperties, ApiErrorWriter errorWriter) {
+    this.securityProperties = securityProperties;
+    this.errorWriter = errorWriter;
+  }
+
+  @Override
+  protected void doFilterInternal(
+      HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+      throws ServletException, IOException {
+    if (!securityProperties.isCsrfOriginCheckEnabled()
+        || SAFE_METHODS.contains(request.getMethod())
+        || BearerTokenAuthenticationFilter.extractBearerToken(request) != null) {
+      filterChain.doFilter(request, response);
+      return;
+    }
+
+    String sourceOrigin = extractSourceOrigin(request);
+    if (sourceOrigin != null && !isAllowedOrigin(sourceOrigin, request)) {
+      errorWriter.write(
+          response, HttpServletResponse.SC_FORBIDDEN, "CSRF_ORIGIN_MISMATCH", "跨站写请求已被拒绝");
+      return;
+    }
+    filterChain.doFilter(request, response);
+  }
+
+  private boolean isAllowedOrigin(String sourceOrigin, HttpServletRequest request) {
+    if (securityProperties.resolvedCorsAllowedOrigins().contains(sourceOrigin)) {
+      return true;
+    }
+    String expected = buildRequestOrigin(request);
+    return sourceOrigin.equalsIgnoreCase(expected);
+  }
+
+  private static String extractSourceOrigin(HttpServletRequest request) {
+    String origin = request.getHeader(HttpHeaders.ORIGIN);
+    if (StringUtils.hasText(origin) && !"null".equalsIgnoreCase(origin.trim())) {
+      return normalizeOrigin(origin.trim());
+    }
+    String referer = request.getHeader(HttpHeaders.REFERER);
+    if (StringUtils.hasText(referer)) {
+      return normalizeOrigin(referer.trim());
+    }
+    return null;
+  }
+
+  private static String normalizeOrigin(String rawUrl) {
+    try {
+      URI uri = URI.create(rawUrl);
+      if (!StringUtils.hasText(uri.getScheme()) || !StringUtils.hasText(uri.getHost())) {
+        return rawUrl;
+      }
+      int port = uri.getPort();
+      boolean defaultPort =
+          port == -1
+              || ("http".equalsIgnoreCase(uri.getScheme()) && port == 80)
+              || ("https".equalsIgnoreCase(uri.getScheme()) && port == 443);
+      return defaultPort
+          ? uri.getScheme().toLowerCase() + "://" + uri.getHost().toLowerCase()
+          : uri.getScheme().toLowerCase() + "://" + uri.getHost().toLowerCase() + ":" + port;
+    } catch (IllegalArgumentException ex) {
+      return rawUrl;
+    }
+  }
+
+  private static String buildRequestOrigin(HttpServletRequest request) {
+    String proto = request.getHeader("X-Forwarded-Proto");
+    String scheme = StringUtils.hasText(proto) ? proto.split(",")[0].trim() : request.getScheme();
+    String forwardedHost = request.getHeader("X-Forwarded-Host");
+    if (StringUtils.hasText(forwardedHost)) {
+      return normalizeOrigin(scheme + "://" + forwardedHost.split(",")[0].trim());
+    }
+    String hostHeader = request.getHeader(HttpHeaders.HOST);
+    if (StringUtils.hasText(hostHeader)) {
+      return normalizeOrigin(scheme + "://" + hostHeader.trim());
+    }
+    int port = request.getServerPort();
+    boolean defaultPort =
+        ("http".equalsIgnoreCase(scheme) && port == 80)
+            || ("https".equalsIgnoreCase(scheme) && port == 443);
+    return defaultPort
+        ? scheme.toLowerCase() + "://" + request.getServerName().toLowerCase()
+        : scheme.toLowerCase() + "://" + request.getServerName().toLowerCase() + ":" + port;
+  }
+}

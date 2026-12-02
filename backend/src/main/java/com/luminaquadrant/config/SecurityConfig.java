@@ -28,7 +28,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
-@EnableConfigurationProperties({OwnerProperties.class, AiProperties.class})
+@EnableConfigurationProperties({OwnerProperties.class, AiProperties.class, RedisProperties.class})
 public class SecurityConfig {
 
   @Bean

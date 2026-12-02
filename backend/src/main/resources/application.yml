@@ -7,6 +7,12 @@ spring:
     url: ${LUMINA_DB_URL:${DB_URL:jdbc:mysql://127.0.0.1:3308/lumina_quadrant?useUnicode=true&characterEncoding=utf8&connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&useSSL=false}}
     username: ${LUMINA_DB_USERNAME:${DB_USERNAME:lumina}}
     password: ${LUMINA_DB_PASSWORD:${DB_PASSWORD:}}
+  data:
+    redis:
+      host: ${LUMINA_REDIS_HOST:${REDIS_HOST:127.0.0.1}}
+      port: ${LUMINA_REDIS_PORT:${REDIS_PORT:16380}}
+      password: ${LUMINA_REDIS_PASSWORD:${REDIS_PASSWORD:}}
+      timeout: 2s
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -31,6 +37,9 @@ app:
     timeout-seconds: ${LUMINA_AI_TIMEOUT_SECONDS:${AI_TIMEOUT_SECONDS:45}}
     rate-limit-per-hour: ${LUMINA_AI_RATE_LIMIT_PER_HOUR:${AI_RATE_LIMIT_PER_HOUR:30}}
     demo-fallback: ${LUMINA_AI_DEMO_FALLBACK:${AI_DEMO_FALLBACK:true}}
+  redis:
+    enabled: ${LUMINA_REDIS_ENABLED:${REDIS_ENABLED:true}}
+    key-prefix: ${LUMINA_REDIS_KEY_PREFIX:lumina}
 
 server:
   # 会话保持：Spring Boot 的 session 配置在 server.servlet.session 下。
@@ -49,6 +58,10 @@ server:
   port: 8082
 
 management:
+  health:
+    # Redis 采用「优先 + 内存优雅降级」策略，单节点短时抖动不应触发容器健康检查雪崩重启
+    redis:
+      enabled: false
   endpoints:
     web:
       exposure:

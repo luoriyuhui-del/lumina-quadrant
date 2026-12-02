@@ -1,22 +1,34 @@
 package com.luminaquadrant.config;
 
+import com.luminaquadrant.ai.AiProperties;
+import com.luminaquadrant.auth.AuthTokenService;
+import com.luminaquadrant.auth.BearerTokenAuthenticationFilter;
 import com.luminaquadrant.auth.OwnerProperties;
 import com.luminaquadrant.auth.OwnerUserDetailsService;
+import com.luminaquadrant.auth.UserMapper;
 import com.luminaquadrant.common.api.ApiErrorWriter;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
-@EnableConfigurationProperties(OwnerProperties.class)
+@EnableConfigurationProperties({OwnerProperties.class, AiProperties.class})
 public class SecurityConfig {
 
   @Bean
@@ -33,13 +45,47 @@ public class SecurityConfig {
   }
 
   @Bean
-  SecurityFilterChain securityFilterChain(HttpSecurity http, ApiErrorWriter errorWriter)
+  CorsConfigurationSource corsConfigurationSource() {
+    CorsConfiguration config = new CorsConfiguration();
+    config.setAllowedOrigins(
+        List.of(
+            "http://localhost:5174",
+            "http://127.0.0.1:5174",
+            "http://localhost:5175",
+            "http://127.0.0.1:5175"));
+    config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+    config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+    config.setAllowCredentials(true);
+    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+    source.registerCorsConfiguration("/**", config);
+    return source;
+  }
+
+  @Bean
+  SecurityFilterChain securityFilterChain(
+      HttpSecurity http,
+      ApiErrorWriter errorWriter,
+      AuthTokenService tokenService,
+      UserMapper userMapper)
       throws Exception {
-    http.csrf(csrf -> csrf.disable())
+    BearerTokenAuthenticationFilter bearerFilter =
+        new BearerTokenAuthenticationFilter(tokenService, userMapper);
+
+    http.cors(Customizer.withDefaults())
+        .csrf(csrf -> csrf.disable())
+        .addFilterBefore(bearerFilter, UsernamePasswordAuthenticationFilter.class)
         .authorizeHttpRequests(
             authorize ->
                 authorize
-                    .requestMatchers("/actuator/health", "/api/auth/login")
+                    .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.OPTIONS, "/**")
+                    .permitAll()
+                    .requestMatchers(
+                        "/actuator/health",
+                        "/api/auth/login",
+                        "/api/auth/register",
+                        "/api/auth/demo")
                     .permitAll()
                     .anyRequest()
                     .authenticated())

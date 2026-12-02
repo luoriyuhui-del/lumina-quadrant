@@ -1,19 +1,20 @@
 package com.luminaquadrant.statistics;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 
 public record TrendDayResponse(
-    LocalDate date,
+    java.time.LocalDate date,
     int plannedCount,
     int completedCount,
     BigDecimal completionRate,
     int importantCompletedCount,
     BigDecimal importantCompletionRatio,
     int overdueCount,
+    int focusMinutes,
     boolean reviewed) {
 
-  public static TrendDayResponse of(LocalDate date, DailyStatistics statistics, boolean reviewed) {
+  public static TrendDayResponse of(
+      java.time.LocalDate date, DailyStatistics statistics, boolean reviewed) {
     BigDecimal importantRatio =
         statistics.completedCount() == 0
             ? null
@@ -30,6 +31,7 @@ public record TrendDayResponse(
         statistics.importantCompletedCount(),
         importantRatio,
         statistics.overdueCount(),
+        statistics.focusMinutes(),
         reviewed);
   }
 }

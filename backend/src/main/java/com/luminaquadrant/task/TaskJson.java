@@ -6,7 +6,7 @@ import org.springframework.http.HttpStatus;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
-final class TaskJson {
+public final class TaskJson {
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
   private static final TypeReference<List<SubtaskDetails>> SUBTASKS = new TypeReference<>() {};
@@ -15,19 +15,19 @@ final class TaskJson {
 
   private TaskJson() {}
 
-  static List<SubtaskDetails> readSubtasks(String json) {
+  public static List<SubtaskDetails> readSubtasks(String json) {
     return read(json, SUBTASKS, List.of());
   }
 
-  static List<String> readTags(String json) {
+  public static List<String> readTags(String json) {
     return read(json, TAGS, List.of());
   }
 
-  static List<Long> readDependencies(String json) {
+  public static List<Long> readDependencies(String json) {
     return read(json, DEPENDENCIES, List.of());
   }
 
-  static String write(Object value) {
+  public static String write(Object value) {
     try {
       return MAPPER.writeValueAsString(value);
     } catch (Exception error) {

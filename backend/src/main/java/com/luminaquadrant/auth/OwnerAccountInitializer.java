@@ -32,8 +32,11 @@ public class OwnerAccountInitializer implements ApplicationRunner {
     }
 
     UserEntity user = new UserEntity();
-    user.setUsername(ownerProperties.username().trim());
+    String username = ownerProperties.username().trim();
+    user.setUsername(username);
+    user.setDisplayName(username);
     user.setPasswordHash(passwordEncoder.encode(ownerProperties.password()));
+    user.setDemo(false);
     userMapper.insert(user);
   }
 }

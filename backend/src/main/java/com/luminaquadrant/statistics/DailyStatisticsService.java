@@ -1,6 +1,10 @@
 package com.luminaquadrant.statistics;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.luminaquadrant.focus.FocusSessionEntity;
+import com.luminaquadrant.focus.FocusSessionMapper;
+import com.luminaquadrant.focus.FocusSessionService;
+import com.luminaquadrant.task.Quadrant;
 import com.luminaquadrant.task.TaskEntity;
 import com.luminaquadrant.task.TaskMapper;
 import com.luminaquadrant.task.TaskService;
@@ -9,11 +13,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -23,9 +29,16 @@ public class DailyStatisticsService {
       EnumSet.of(TaskStatus.TODO, TaskStatus.IN_PROGRESS);
 
   private final TaskMapper taskMapper;
+  private final FocusSessionMapper focusSessionMapper;
+
+  @Autowired
+  public DailyStatisticsService(TaskMapper taskMapper, FocusSessionMapper focusSessionMapper) {
+    this.taskMapper = taskMapper;
+    this.focusSessionMapper = focusSessionMapper;
+  }
 
   public DailyStatisticsService(TaskMapper taskMapper) {
-    this.taskMapper = taskMapper;
+    this(taskMapper, null);
   }
 
   public DailyStatistics forDate(Long userId, LocalDate date) {
@@ -34,6 +47,46 @@ public class DailyStatisticsService {
 
   public Map<LocalDate, DailyStatistics> forRange(
       Long userId, LocalDate startDate, LocalDate endDate) {
+    List<TaskEntity> tasks = queryTasksInRange(userId, startDate, endDate);
+    Map<LocalDate, Integer> focusMinutes = queryFocusMinutesInRange(userId, startDate, endDate);
+
+    Map<LocalDate, DailyStatistics> result = new LinkedHashMap<>();
+    for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
+      result.put(date, calculate(date, tasks, focusMinutes.getOrDefault(date, 0)));
+    }
+    return result;
+  }
+
+  public Map<Quadrant, Integer> quadrantBreakdown(
+      Long userId, LocalDate startDate, LocalDate endDate) {
+    List<TaskEntity> tasks = queryTasksInRange(userId, startDate, endDate);
+    Map<Quadrant, Integer> counts = emptyQuadrantBreakdown();
+    for (TaskEntity task : tasks) {
+      if (task.getStatus() != TaskStatus.COMPLETED || task.getCompletedAt() == null) {
+        continue;
+      }
+      LocalDate completedDate =
+          task.getCompletedAt().atZone(TaskService.BUSINESS_ZONE).toLocalDate();
+      if (completedDate.isBefore(startDate) || completedDate.isAfter(endDate)) {
+        continue;
+      }
+      Quadrant quadrant =
+          Quadrant.from(
+              Boolean.TRUE.equals(task.getImportant()), Boolean.TRUE.equals(task.getUrgent()));
+      counts.computeIfPresent(quadrant, (key, value) -> value + 1);
+    }
+    return counts;
+  }
+
+  public static Map<Quadrant, Integer> emptyQuadrantBreakdown() {
+    Map<Quadrant, Integer> counts = new EnumMap<>(Quadrant.class);
+    for (Quadrant quadrant : Quadrant.values()) {
+      counts.put(quadrant, 0);
+    }
+    return counts;
+  }
+
+  private List<TaskEntity> queryTasksInRange(Long userId, LocalDate startDate, LocalDate endDate) {
     Instant start = startDate.atStartOfDay(TaskService.BUSINESS_ZONE).toInstant();
     Instant endExclusive = endDate.plusDays(1).atStartOfDay(TaskService.BUSINESS_ZONE).toInstant();
     List<TaskEntity> tasks =
@@ -47,15 +100,42 @@ public class DailyStatisticsService {
                             .or()
                             .ge(TaskEntity::getCompletedAt, start)
                             .lt(TaskEntity::getCompletedAt, endExclusive)));
-
-    Map<LocalDate, DailyStatistics> result = new LinkedHashMap<>();
-    for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
-      result.put(date, calculate(date, tasks));
-    }
-    return result;
+    return tasks == null ? List.of() : tasks;
   }
 
-  private DailyStatistics calculate(LocalDate date, List<TaskEntity> tasks) {
+  private Map<LocalDate, Integer> queryFocusMinutesInRange(
+      Long userId, LocalDate startDate, LocalDate endDate) {
+    Map<LocalDate, Integer> secondsByDate = new LinkedHashMap<>();
+    for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
+      secondsByDate.put(date, 0);
+    }
+    if (focusSessionMapper == null) {
+      return secondsByDate;
+    }
+    Instant start = startDate.atStartOfDay(TaskService.BUSINESS_ZONE).toInstant();
+    Instant endExclusive = endDate.plusDays(1).atStartOfDay(TaskService.BUSINESS_ZONE).toInstant();
+    List<FocusSessionEntity> sessions =
+        focusSessionMapper.selectList(
+            Wrappers.<FocusSessionEntity>lambdaQuery()
+                .eq(FocusSessionEntity::getUserId, userId)
+                .ge(FocusSessionEntity::getStartedAt, start)
+                .lt(FocusSessionEntity::getStartedAt, endExclusive));
+    if (sessions != null) {
+      for (FocusSessionEntity session : sessions) {
+        if (session.getStartedAt() == null || session.getActualSeconds() == null) {
+          continue;
+        }
+        LocalDate date = session.getStartedAt().atZone(TaskService.BUSINESS_ZONE).toLocalDate();
+        secondsByDate.computeIfPresent(date, (key, value) -> value + session.getActualSeconds());
+      }
+    }
+    Map<LocalDate, Integer> minutesByDate = new LinkedHashMap<>();
+    secondsByDate.forEach(
+        (date, seconds) -> minutesByDate.put(date, FocusSessionService.secondsToMinutes(seconds)));
+    return minutesByDate;
+  }
+
+  private DailyStatistics calculate(LocalDate date, List<TaskEntity> tasks, int focusMinutes) {
     List<TaskEntity> planned =
         tasks.stream()
             .filter(task -> date.equals(task.getPlannedDate()))
@@ -87,6 +167,11 @@ public class DailyStatisticsService {
             : BigDecimal.valueOf(plannedCompleted)
                 .divide(BigDecimal.valueOf(planned.size()), 4, RoundingMode.HALF_UP);
     return new DailyStatistics(
-        planned.size(), completed.size(), completionRate, importantCompleted, overdue);
+        planned.size(),
+        completed.size(),
+        completionRate,
+        importantCompleted,
+        overdue,
+        focusMinutes);
   }
 }

@@ -33,6 +33,7 @@ public class TaskEntity {
   private String tags;
   private String dependsOn;
   private TaskStatus status;
+  private Integer postponeCount;
   private Instant startedAt;
   private Instant completedAt;
   private Instant createdAt;
@@ -204,6 +205,14 @@ public class TaskEntity {
 
   public void setStatus(TaskStatus status) {
     this.status = status;
+  }
+
+  public Integer getPostponeCount() {
+    return postponeCount;
+  }
+
+  public void setPostponeCount(Integer postponeCount) {
+    this.postponeCount = postponeCount;
   }
 
   public Instant getStartedAt() {

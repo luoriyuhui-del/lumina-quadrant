@@ -25,6 +25,8 @@ public class TaskService {
   public static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
   private static final Set<TaskStatus> ACTIVE_STATUSES =
       EnumSet.of(TaskStatus.TODO, TaskStatus.IN_PROGRESS);
+  private static final Set<TaskStatus> CLOSED_STATUSES =
+      EnumSet.of(TaskStatus.COMPLETED, TaskStatus.CANCELLED);
   private static final long ORDER_STEP = 1024L;
 
   private final TaskMapper taskMapper;
@@ -62,10 +64,16 @@ public class TaskService {
     task.setImportant(request.important());
     task.setUrgent(request.urgent());
     task.setStatus(TaskStatus.TODO);
+    task.setPostponeCount(0);
     detailsService.applyCreate(task, userId, request);
     task.setSortOrder(nextOrder(userId, task.getImportant(), task.getUrgent()));
     taskMapper.insert(task);
     return TaskResponse.from(task);
+  }
+
+  @Transactional
+  public List<TaskResponse> batchCreate(Long userId, BatchCreateTasksRequest request) {
+    return request.items().stream().map(item -> create(userId, item)).toList();
   }
 
   public TaskResponse get(Long userId, Long taskId) {
@@ -216,6 +224,18 @@ public class TaskService {
     LambdaUpdateWrapper<TaskEntity> update = stateUpdate(userId, taskId, task.getStatus());
     update.set(TaskEntity::getPlannedDate, tomorrow);
     update.set(TaskEntity::getDuePreset, "exact");
+    update.setSql("postpone_count = postpone_count + 1");
+    return applyStateUpdate(userId, taskId, update);
+  }
+
+  public TaskResponse reopen(Long userId, Long taskId) {
+    TaskEntity task = findOwned(userId, taskId);
+    if (!CLOSED_STATUSES.contains(task.getStatus())) {
+      throw invalidState();
+    }
+    LambdaUpdateWrapper<TaskEntity> update = stateUpdate(userId, taskId, task.getStatus());
+    update.set(TaskEntity::getStatus, TaskStatus.TODO);
+    update.set(TaskEntity::getCompletedAt, null);
     return applyStateUpdate(userId, taskId, update);
   }
 

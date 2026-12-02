@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.luminaquadrant.auth.OwnerAccountInitializer;
 import com.luminaquadrant.auth.UserEntity;
 import com.luminaquadrant.auth.UserMapper;
+import com.luminaquadrant.focus.FocusSessionMapper;
 import com.luminaquadrant.task.TaskMapper;
 import java.time.Clock;
 import java.time.Instant;
@@ -43,6 +44,8 @@ class ReviewStatisticsIntegrationTest {
   @MockitoBean private UserMapper userMapper;
   @MockitoBean private TaskMapper taskMapper;
   @MockitoBean private DailyReviewMapper reviewMapper;
+  @MockitoBean private FocusSessionMapper focusSessionMapper;
+  @MockitoBean private WeeklyReviewMapper weeklyReviewMapper;
 
   @BeforeEach
   void setUp() {
@@ -53,6 +56,7 @@ class ReviewStatisticsIntegrationTest {
     when(userMapper.selectOne(any())).thenReturn(user);
     when(taskMapper.selectList(any())).thenReturn(List.of());
     when(reviewMapper.selectList(any())).thenReturn(List.of());
+    when(focusSessionMapper.selectList(any())).thenReturn(List.of());
   }
 
   @Test

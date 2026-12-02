@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.luminaquadrant.common.api.ApiException;
 import com.luminaquadrant.review.DailyReviewEntity;
 import com.luminaquadrant.review.DailyReviewMapper;
+import com.luminaquadrant.task.Quadrant;
 import com.luminaquadrant.task.TaskService;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -40,6 +41,11 @@ public class TrendsService {
     LocalDate startDate = endDate.minusDays(days - 1L);
     Map<LocalDate, DailyStatistics> statistics =
         statisticsService.forRange(userId, startDate, endDate);
+    Map<Quadrant, Integer> breakdown =
+        statisticsService.quadrantBreakdown(userId, startDate, endDate);
+    if (breakdown == null || breakdown.isEmpty()) {
+      breakdown = DailyStatisticsService.emptyQuadrantBreakdown();
+    }
     Set<LocalDate> reviewDates =
         reviewMapper
             .selectList(
@@ -57,6 +63,7 @@ public class TrendsService {
                     TrendDayResponse.of(
                         entry.getKey(), entry.getValue(), reviewDates.contains(entry.getKey())))
             .toList();
-    return new TrendsResponse(days, startDate, endDate, items);
+    int totalFocusMinutes = items.stream().mapToInt(TrendDayResponse::focusMinutes).sum();
+    return new TrendsResponse(days, startDate, endDate, totalFocusMinutes, breakdown, items);
   }
 }

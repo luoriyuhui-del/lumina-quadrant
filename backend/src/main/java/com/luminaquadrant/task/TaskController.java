@@ -46,6 +46,14 @@ public class TaskController {
         .body(taskService.create(principal.getId(), request));
   }
 
+  @PostMapping("/batch")
+  public ResponseEntity<List<TaskResponse>> batchCreate(
+      @AuthenticationPrincipal OwnerPrincipal principal,
+      @Valid @RequestBody BatchCreateTasksRequest request) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(taskService.batchCreate(principal.getId(), request));
+  }
+
   @GetMapping("/today")
   public ResponseEntity<TodayTasksResponse> today(
       @AuthenticationPrincipal OwnerPrincipal principal) {
@@ -103,5 +111,11 @@ public class TaskController {
   public ResponseEntity<TaskResponse> postpone(
       @AuthenticationPrincipal OwnerPrincipal principal, @PathVariable Long id) {
     return ResponseEntity.ok(taskService.postpone(principal.getId(), id));
+  }
+
+  @PostMapping("/{id}/reopen")
+  public ResponseEntity<TaskResponse> reopen(
+      @AuthenticationPrincipal OwnerPrincipal principal, @PathVariable Long id) {
+    return ResponseEntity.ok(taskService.reopen(principal.getId(), id));
   }
 }

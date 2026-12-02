@@ -7,4 +7,15 @@ public record DailyStatistics(
     int completedCount,
     BigDecimal completionRate,
     int importantCompletedCount,
-    int overdueCount) {}
+    int overdueCount,
+    int focusMinutes) {
+
+  public DailyStatistics(
+      int plannedCount,
+      int completedCount,
+      BigDecimal completionRate,
+      int importantCompletedCount,
+      int overdueCount) {
+    this(plannedCount, completedCount, completionRate, importantCompletedCount, overdueCount, 0);
+  }
+}

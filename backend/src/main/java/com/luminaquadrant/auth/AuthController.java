@@ -3,6 +3,7 @@ package com.luminaquadrant.auth;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -28,6 +29,28 @@ public class AuthController {
       HttpServletRequest servletRequest,
       HttpServletResponse servletResponse) {
     return ResponseEntity.ok(authService.login(request, servletRequest, servletResponse));
+  }
+
+  @PostMapping("/register")
+  public ResponseEntity<AuthUserResponse> register(
+      @Valid @RequestBody RegisterRequest request,
+      HttpServletRequest servletRequest,
+      HttpServletResponse servletResponse) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(authService.register(request, servletRequest, servletResponse));
+  }
+
+  @PostMapping("/demo")
+  public ResponseEntity<AuthUserResponse> startDemo(
+      HttpServletRequest servletRequest, HttpServletResponse servletResponse) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(authService.startDemo(servletRequest, servletResponse));
+  }
+
+  @PostMapping("/demo/reset")
+  public ResponseEntity<Void> resetDemo(@AuthenticationPrincipal OwnerPrincipal principal) {
+    authService.resetDemo(principal);
+    return ResponseEntity.noContent().build();
   }
 
   @PostMapping("/logout")

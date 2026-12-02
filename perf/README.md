@@ -12,6 +12,8 @@ java -jar target/backend-0.0.1-SNAPSHOT.jar \
   --server.port=8083 \
   --app.ai.api-key= \
   --app.ai.demo-fallback=true \
+  --app.ai.demo-rate-limit-per-hour=30 \
+  --app.security.auth-rate-limit-enabled=false \
   --app.redis.key-prefix=lumina-bench
 ```
 

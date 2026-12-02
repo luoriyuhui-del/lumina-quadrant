@@ -85,6 +85,7 @@ public class OpenAiCompatibleClient implements LlmProvider {
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("model", modelName());
     payload.put("temperature", 0.4);
+    payload.put("max_tokens", properties.resolvedMaxTokens());
     payload.put("stream", true);
     payload.put(
         "messages",
@@ -149,6 +150,7 @@ public class OpenAiCompatibleClient implements LlmProvider {
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("model", modelName());
     payload.put("temperature", 0.3);
+    payload.put("max_tokens", properties.resolvedMaxTokens());
     payload.put("stream", false);
     if (enforceJsonObject) {
       payload.put("response_format", Map.of("type", "json_object"));

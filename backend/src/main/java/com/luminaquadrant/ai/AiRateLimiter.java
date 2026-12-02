@@ -2,14 +2,17 @@ package com.luminaquadrant.ai;
 
 import com.luminaquadrant.common.api.ApiException;
 import com.luminaquadrant.config.RedisProperties;
+import com.luminaquadrant.task.TaskService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -20,9 +23,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
- * 用户级 AI 小时滑动窗口限流器。
+ * 用户级 AI 分层小时滑动窗口限流器 + 全局每日 LIVE 预算熔断器。
  *
- * <p>优先使用 Redis ZSET + 原子 Lua 脚本保证分布式并发下的精确限流与重启不丢计数；当 Redis 关闭或异常时自动优雅降级为进程内滑动窗口。
+ * <p>优先使用 Redis ZSET + 原子 Lua 脚本保证分布式并发下的精确限流与重启不丢计数；Demo 演示账号适用更严格配额，且全站 LIVE 调用受每日全局预算封顶保护。
  */
 @Component
 public class AiRateLimiter {
@@ -30,6 +33,7 @@ public class AiRateLimiter {
   private static final Logger log = LoggerFactory.getLogger(AiRateLimiter.class);
   private static final Duration WINDOW = Duration.ofHours(1);
   private static final long WINDOW_MILLIS = WINDOW.toMillis();
+  private static final long BUDGET_TTL_SECONDS = Duration.ofHours(26).toSeconds();
 
   private static final DefaultRedisScript<Long> ACQUIRE_SCRIPT =
       new DefaultRedisScript<>(
@@ -61,11 +65,31 @@ public class AiRateLimiter {
           """,
           Long.class);
 
+  private static final DefaultRedisScript<Long> GLOBAL_BUDGET_SCRIPT =
+      new DefaultRedisScript<>(
+          """
+          local key = KEYS[1]
+          local limit = tonumber(ARGV[1])
+          local ttlSec = tonumber(ARGV[2])
+          local current = tonumber(redis.call('GET', key) or '0')
+          if current >= limit then
+            return 0
+          end
+          local nextVal = redis.call('INCR', key)
+          if nextVal == 1 then
+            redis.call('EXPIRE', key, ttlSec)
+          end
+          return 1
+          """,
+          Long.class);
+
   private final AiProperties properties;
   private final Clock clock;
   private final RedisProperties redisProperties;
   private final StringRedisTemplate redisTemplate;
   private final ConcurrentHashMap<Long, Deque<Instant>> fallbackBuckets = new ConcurrentHashMap<>();
+  private final ConcurrentHashMap<LocalDate, AtomicInteger> fallbackDailyBudget =
+      new ConcurrentHashMap<>();
 
   @Autowired
   public AiRateLimiter(
@@ -92,7 +116,11 @@ public class AiRateLimiter {
   }
 
   public void checkAndAcquire(Long userId) {
-    int limit = properties.resolvedRateLimitPerHour();
+    checkAndAcquire(userId, false);
+  }
+
+  public void checkAndAcquire(Long userId, boolean demo) {
+    int limit = properties.resolvedRateLimitPerHour(demo);
     Instant now = clock.instant();
     if (useRedis()) {
       try {
@@ -123,7 +151,11 @@ public class AiRateLimiter {
   }
 
   public int remaining(Long userId) {
-    int limit = properties.resolvedRateLimitPerHour();
+    return remaining(userId, false);
+  }
+
+  public int remaining(Long userId, boolean demo) {
+    int limit = properties.resolvedRateLimitPerHour(demo);
     Instant now = clock.instant();
     if (useRedis()) {
       try {
@@ -143,8 +175,47 @@ public class AiRateLimiter {
     return remainingFromFallback(userId, limit, now);
   }
 
+  /** 尝试申请 1 次全站当日 LIVE 大模型预算；达到每日上限后返回 false，由上层平滑降级为演示引擎以保护账单。 */
+  public boolean tryAcquireGlobalDailyLiveBudget() {
+    int dailyLimit = properties.resolvedGlobalDailyLiveLimit();
+    LocalDate today = LocalDate.now(clock.withZone(TaskService.BUSINESS_ZONE));
+    if (useRedis()) {
+      try {
+        Long allowed =
+            redisTemplate.execute(
+                GLOBAL_BUDGET_SCRIPT,
+                List.of(globalBudgetKey(today)),
+                String.valueOf(dailyLimit),
+                String.valueOf(BUDGET_TTL_SECONDS));
+        if (allowed != null) {
+          return allowed == 1L;
+        }
+      } catch (RuntimeException ex) {
+        log.warn(
+            "Redis unavailable while checking global AI budget, falling back to memory: {}",
+            ex.getMessage());
+      }
+    }
+    fallbackDailyBudget.keySet().removeIf(day -> day.isBefore(today));
+    AtomicInteger counter =
+        fallbackDailyBudget.computeIfAbsent(today, ignored -> new AtomicInteger(0));
+    while (true) {
+      int current = counter.get();
+      if (current >= dailyLimit) {
+        return false;
+      }
+      if (counter.compareAndSet(current, current + 1)) {
+        return true;
+      }
+    }
+  }
+
   String rateLimitKey(Long userId) {
     return redisProperties.resolvedKeyPrefix() + ":ai:rl:" + userId;
+  }
+
+  String globalBudgetKey(LocalDate today) {
+    return redisProperties.resolvedKeyPrefix() + ":ai:budget:" + today;
   }
 
   private boolean useRedis() {

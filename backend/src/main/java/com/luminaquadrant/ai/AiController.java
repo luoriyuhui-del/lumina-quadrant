@@ -33,14 +33,15 @@ public class AiController {
   @GetMapping("/status")
   public ResponseEntity<AiStatusResponse> status(
       @AuthenticationPrincipal OwnerPrincipal principal) {
-    return ResponseEntity.ok(orchestrator.status(principal.getId()));
+    return ResponseEntity.ok(orchestrator.status(principal.getId(), principal.isDemo()));
   }
 
   @PostMapping("/capture-parse")
   public ResponseEntity<CaptureParseResponse> captureParse(
       @AuthenticationPrincipal OwnerPrincipal principal,
       @Valid @RequestBody CaptureParseRequest request) {
-    return ResponseEntity.ok(orchestrator.parseCapture(principal.getId(), request));
+    return ResponseEntity.ok(
+        orchestrator.parseCapture(principal.getId(), principal.isDemo(), request));
   }
 
   @PostMapping("/tasks/{id}/unstuck")
@@ -48,7 +49,8 @@ public class AiController {
       @AuthenticationPrincipal OwnerPrincipal principal,
       @PathVariable Long id,
       @Valid @RequestBody(required = false) UnstuckRequest request) {
-    return ResponseEntity.ok(orchestrator.unstuckTask(principal.getId(), id, request));
+    return ResponseEntity.ok(
+        orchestrator.unstuckTask(principal.getId(), principal.isDemo(), id, request));
   }
 
   @PostMapping(value = "/reviews/daily/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -56,7 +58,7 @@ public class AiController {
       @AuthenticationPrincipal OwnerPrincipal principal,
       @RequestBody(required = false) ReviewDraftRequest request) {
     LocalDate date = request == null ? null : request.date();
-    return orchestrator.streamDailyReview(principal.getId(), date);
+    return orchestrator.streamDailyReview(principal.getId(), principal.isDemo(), date);
   }
 
   @PostMapping(value = "/reviews/weekly/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -64,6 +66,6 @@ public class AiController {
       @AuthenticationPrincipal OwnerPrincipal principal,
       @RequestBody(required = false) ReviewDraftRequest request) {
     LocalDate date = request == null ? null : request.date();
-    return orchestrator.streamWeeklyReview(principal.getId(), date);
+    return orchestrator.streamWeeklyReview(principal.getId(), principal.isDemo(), date);
   }
 }

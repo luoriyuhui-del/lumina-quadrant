@@ -36,10 +36,20 @@ app:
     model: ${LUMINA_AI_MODEL:${AI_MODEL:deepseek-chat}}
     timeout-seconds: ${LUMINA_AI_TIMEOUT_SECONDS:${AI_TIMEOUT_SECONDS:45}}
     rate-limit-per-hour: ${LUMINA_AI_RATE_LIMIT_PER_HOUR:${AI_RATE_LIMIT_PER_HOUR:30}}
+    demo-rate-limit-per-hour: ${LUMINA_AI_DEMO_RATE_LIMIT_PER_HOUR:10}
+    global-daily-live-limit: ${LUMINA_AI_GLOBAL_DAILY_LIVE_LIMIT:300}
+    max-tokens: ${LUMINA_AI_MAX_TOKENS:1500}
+    max-concurrent-streams: ${LUMINA_AI_MAX_CONCURRENT_STREAMS:50}
     demo-fallback: ${LUMINA_AI_DEMO_FALLBACK:${AI_DEMO_FALLBACK:true}}
   redis:
     enabled: ${LUMINA_REDIS_ENABLED:${REDIS_ENABLED:true}}
     key-prefix: ${LUMINA_REDIS_KEY_PREFIX:lumina}
+  security:
+    cors-allowed-origins: ${LUMINA_CORS_ALLOWED_ORIGINS:http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175}
+    auth-rate-limit-enabled: ${LUMINA_AUTH_RATE_LIMIT_ENABLED:true}
+    demo-per-ip-per-hour: ${LUMINA_AUTH_DEMO_PER_IP_PER_HOUR:10}
+    auth-per-ip-per-minute: ${LUMINA_AUTH_PER_IP_PER_MINUTE:20}
+    csrf-origin-check-enabled: ${LUMINA_CSRF_ORIGIN_CHECK_ENABLED:true}
 
 server:
   # 会话保持：Spring Boot 的 session 配置在 server.servlet.session 下。

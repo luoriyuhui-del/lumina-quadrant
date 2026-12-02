@@ -14,17 +14,12 @@ import com.luminaquadrant.ai.dto.UnstuckRequest;
 import com.luminaquadrant.ai.dto.UnstuckResponse;
 import com.luminaquadrant.ai.prompt.PromptRegistry;
 import com.luminaquadrant.common.api.ApiException;
-import com.luminaquadrant.review.DailyReviewEntity;
 import com.luminaquadrant.review.DailyReviewMapper;
-import com.luminaquadrant.review.WeeklyReviewResponse;
 import com.luminaquadrant.review.WeeklyReviewService;
-import com.luminaquadrant.statistics.DailyStatistics;
 import com.luminaquadrant.statistics.DailyStatisticsService;
-import com.luminaquadrant.task.Quadrant;
 import com.luminaquadrant.task.TaskEntity;
 import com.luminaquadrant.task.TaskMapper;
 import com.luminaquadrant.task.TaskService;
-import com.luminaquadrant.task.TaskStatus;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.time.Clock;
@@ -35,14 +30,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+/**
+ * AI 核心编排器：
+ *
+ * <p>整合分层限流、全站每日预算熔断、上游 LLM 熔断器与虚拟线程 Semaphore 背压控制；上下文构建与审计写入分别委托给 {@link AiContextAssembler} 与
+ * {@link AiAuditService}。
+ */
 @Service
 public class AiOrchestrator {
 
@@ -54,18 +58,44 @@ public class AiOrchestrator {
 
   private final AiProperties properties;
   private final AiRateLimiter rateLimiter;
+  private final AiCircuitBreaker circuitBreaker;
   private final PromptRegistry promptRegistry;
   private final OpenAiCompatibleClient openAiClient;
   private final HeuristicDemoProvider demoProvider;
-  private final AiInvocationMapper invocationMapper;
+  private final AiAuditService auditService;
+  private final AiContextAssembler contextAssembler;
   private final TaskMapper taskMapper;
-  private final DailyStatisticsService statisticsService;
-  private final DailyReviewMapper dailyReviewMapper;
-  private final WeeklyReviewService weeklyReviewService;
   private final Clock clock;
   private final ExecutorService streamExecutor = Executors.newVirtualThreadPerTaskExecutor();
+  private final Semaphore streamPermits;
 
+  @Autowired
   public AiOrchestrator(
+      AiProperties properties,
+      AiRateLimiter rateLimiter,
+      AiCircuitBreaker circuitBreaker,
+      PromptRegistry promptRegistry,
+      OpenAiCompatibleClient openAiClient,
+      HeuristicDemoProvider demoProvider,
+      AiAuditService auditService,
+      AiContextAssembler contextAssembler,
+      TaskMapper taskMapper,
+      Clock clock) {
+    this.properties = properties;
+    this.rateLimiter = rateLimiter;
+    this.circuitBreaker = circuitBreaker;
+    this.promptRegistry = promptRegistry;
+    this.openAiClient = openAiClient;
+    this.demoProvider = demoProvider;
+    this.auditService = auditService;
+    this.contextAssembler = contextAssembler;
+    this.taskMapper = taskMapper;
+    this.clock = clock;
+    this.streamPermits = new Semaphore(properties.resolvedMaxConcurrentStreams());
+  }
+
+  /** 兼容旧单测构造器。 */
+  AiOrchestrator(
       AiProperties properties,
       AiRateLimiter rateLimiter,
       PromptRegistry promptRegistry,
@@ -77,17 +107,18 @@ public class AiOrchestrator {
       DailyReviewMapper dailyReviewMapper,
       WeeklyReviewService weeklyReviewService,
       Clock clock) {
-    this.properties = properties;
-    this.rateLimiter = rateLimiter;
-    this.promptRegistry = promptRegistry;
-    this.openAiClient = openAiClient;
-    this.demoProvider = demoProvider;
-    this.invocationMapper = invocationMapper;
-    this.taskMapper = taskMapper;
-    this.statisticsService = statisticsService;
-    this.dailyReviewMapper = dailyReviewMapper;
-    this.weeklyReviewService = weeklyReviewService;
-    this.clock = clock;
+    this(
+        properties,
+        rateLimiter,
+        new AiCircuitBreaker(clock),
+        promptRegistry,
+        openAiClient,
+        demoProvider,
+        new AiAuditService(invocationMapper),
+        new AiContextAssembler(
+            taskMapper, statisticsService, dailyReviewMapper, weeklyReviewService),
+        taskMapper,
+        clock);
   }
 
   @PreDestroy
@@ -96,6 +127,10 @@ public class AiOrchestrator {
   }
 
   public AiStatusResponse status(Long userId) {
+    return status(userId, false);
+  }
+
+  public AiStatusResponse status(Long userId, boolean demo) {
     boolean live = openAiClient.isLive();
     String mode = !properties.isEnabled() ? "DISABLED" : (live ? "LIVE" : "DEMO_FALLBACK");
     String provider = live ? openAiClient.providerName() : HeuristicDemoProvider.PROVIDER_NAME;
@@ -105,27 +140,32 @@ public class AiOrchestrator {
         mode,
         provider,
         model,
-        properties.resolvedRateLimitPerHour(),
-        rateLimiter.remaining(userId));
+        properties.resolvedRateLimitPerHour(demo),
+        rateLimiter.remaining(userId, demo));
   }
 
   public CaptureParseResponse parseCapture(Long userId, CaptureParseRequest request) {
+    return parseCapture(userId, false, request);
+  }
+
+  public CaptureParseResponse parseCapture(Long userId, boolean demo, CaptureParseRequest request) {
     ensureEnabled();
-    rateLimiter.checkAndAcquire(userId);
+    rateLimiter.checkAndAcquire(userId, demo);
     LocalDate today = LocalDate.now(clock.withZone(TaskService.BUSINESS_ZONE));
     long startedNanos = System.nanoTime();
 
-    if (openAiClient.isLive()) {
+    if (canAttemptLiveCall()) {
       String systemPrompt =
           promptRegistry.render("capture-parse", Map.of("today", today.toString()));
-      String userPrompt = "基准日期：" + today + "\n用户输入：\n" + request.input().trim();
+      String userPrompt = contextAssembler.buildCaptureUserPrompt(today, request.input());
       try {
         LlmResult llm = openAiClient.completeJson(systemPrompt, userPrompt);
         List<ParsedTaskDraft> drafts = AiResponseParsers.parseCaptureDrafts(llm.content(), today);
         if (drafts.isEmpty()) {
           throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_PARSE_ERROR", "AI 未能拆解出有效任务");
         }
-        recordAudit(
+        circuitBreaker.recordSuccess();
+        auditService.record(
             userId,
             "CAPTURE_PARSE",
             llm.provider(),
@@ -137,8 +177,9 @@ public class AiOrchestrator {
             null);
         return new CaptureParseResponse(drafts, "LIVE", llm.model(), "AI 建议 · 请核对后确认入格");
       } catch (ApiException exception) {
+        circuitBreaker.recordFailure();
         if (!properties.isDemoFallbackEnabled()) {
-          recordAudit(
+          auditService.record(
               userId,
               "CAPTURE_PARSE",
               openAiClient.providerName(),
@@ -158,16 +199,18 @@ public class AiOrchestrator {
       }
     }
 
-    if (!properties.isDemoFallbackEnabled()) {
-      throw new ApiException(
-          HttpStatus.SERVICE_UNAVAILABLE, "AI_NOT_CONFIGURED", "尚未配置大模型 API Key");
-    }
+    ensureFallbackAllowed();
     return fallbackCapture(userId, request.input(), today, startedNanos, "DEMO", null);
   }
 
   public UnstuckResponse unstuckTask(Long userId, Long taskId, UnstuckRequest request) {
+    return unstuckTask(userId, false, taskId, request);
+  }
+
+  public UnstuckResponse unstuckTask(
+      Long userId, boolean demo, Long taskId, UnstuckRequest request) {
     ensureEnabled();
-    rateLimiter.checkAndAcquire(userId);
+    rateLimiter.checkAndAcquire(userId, demo);
     TaskEntity task =
         taskMapper.selectOne(
             Wrappers.<TaskEntity>lambdaQuery()
@@ -182,26 +225,16 @@ public class AiOrchestrator {
     int postponeCount = task.getPostponeCount() == null ? 0 : task.getPostponeCount();
     String userNote = request == null ? null : request.userNote();
 
-    if (openAiClient.isLive()) {
+    if (canAttemptLiveCall()) {
       String systemPrompt = promptRegistry.render("task-unstuck", Map.of());
-      Quadrant quadrant =
-          Quadrant.from(
-              Boolean.TRUE.equals(task.getImportant()), Boolean.TRUE.equals(task.getUrgent()));
       String userPrompt =
-          String.format(
-              "任务标题：%s%n备注：%s%n当前象限：%s%n已停留天数：%d 天%n顺延次数：%d 次%n现有第一步：%s%n用户自述卡点：%s",
-              task.getTitle(),
-              StringUtils.hasText(task.getNotes()) ? task.getNotes() : "无",
-              quadrant,
-              stuckDays,
-              postponeCount,
-              StringUtils.hasText(task.getFirstStep()) ? task.getFirstStep() : "无",
-              StringUtils.hasText(userNote) ? userNote.trim() : "未补充");
+          contextAssembler.buildUnstuckUserPrompt(task, stuckDays, postponeCount, userNote);
       try {
         LlmResult llm = openAiClient.completeJson(systemPrompt, userPrompt);
         UnstuckResponse response =
             AiResponseParsers.parseUnstuck(llm.content(), "LIVE", llm.model());
-        recordAudit(
+        circuitBreaker.recordSuccess();
+        auditService.record(
             userId,
             "TASK_UNSTUCK",
             llm.provider(),
@@ -213,8 +246,9 @@ public class AiOrchestrator {
             null);
         return response;
       } catch (ApiException exception) {
+        circuitBreaker.recordFailure();
         if (!properties.isDemoFallbackEnabled()) {
-          recordAudit(
+          auditService.record(
               userId,
               "TASK_UNSTUCK",
               openAiClient.providerName(),
@@ -240,365 +274,256 @@ public class AiOrchestrator {
       }
     }
 
-    if (!properties.isDemoFallbackEnabled()) {
-      throw new ApiException(
-          HttpStatus.SERVICE_UNAVAILABLE, "AI_NOT_CONFIGURED", "尚未配置大模型 API Key");
-    }
+    ensureFallbackAllowed();
     return fallbackUnstuck(
         userId, task, stuckDays, postponeCount, userNote, startedNanos, "DEMO", null);
   }
 
   public SseEmitter streamDailyReview(Long userId, LocalDate targetDate) {
+    return streamDailyReview(userId, false, targetDate);
+  }
+
+  public SseEmitter streamDailyReview(Long userId, boolean demo, LocalDate targetDate) {
     ensureEnabled();
-    rateLimiter.checkAndAcquire(userId);
+    rateLimiter.checkAndAcquire(userId, demo);
     LocalDate date =
         targetDate != null ? targetDate : LocalDate.now(clock.withZone(TaskService.BUSINESS_ZONE));
-    SseEmitter emitter =
-        new SseEmitter(Duration.ofSeconds(properties.resolvedTimeoutSeconds() + 15L).toMillis());
-
-    streamExecutor.submit(
-        () -> {
+    return openBoundedStream(
+        emitter -> {
           long startedNanos = System.nanoTime();
-          try {
-            DailyStatistics stats = statisticsService.forDate(userId, date);
-            List<TaskEntity> allTasks =
-                taskMapper.selectList(
-                    Wrappers.<TaskEntity>lambdaQuery().eq(TaskEntity::getUserId, userId));
-            List<TaskEntity> safeTasks = allTasks == null ? List.of() : allTasks;
-            List<String> completedTitles =
-                safeTasks.stream()
-                    .filter(
-                        t ->
-                            t.getStatus() == TaskStatus.COMPLETED
-                                && t.getCompletedAt() != null
-                                && date.equals(
-                                    t.getCompletedAt()
-                                        .atZone(TaskService.BUSINESS_ZONE)
-                                        .toLocalDate()))
-                    .map(TaskEntity::getTitle)
-                    .limit(8)
-                    .toList();
-            List<String> overdueTitles =
-                safeTasks.stream()
-                    .filter(
-                        t ->
-                            (t.getStatus() == TaskStatus.TODO
-                                    || t.getStatus() == TaskStatus.IN_PROGRESS)
-                                && t.getPlannedDate() != null
-                                && t.getPlannedDate().isBefore(date))
-                    .map(TaskEntity::getTitle)
-                    .limit(8)
-                    .toList();
-
-            if (openAiClient.isLive()) {
-              sendEvent(
-                  emitter,
-                  "meta",
-                  Map.of(
-                      "engineMode", "LIVE",
-                      "model", openAiClient.modelName(),
-                      "period", date.toString()));
-              String systemPrompt = promptRegistry.render("review-daily", Map.of());
-              String userPrompt =
-                  String.format(
-                      "复盘日期：%s%n当日计划数：%d%n实际完成数：%d%n重要完成数：%d%n当前逾期数：%d%n当日专注时长：%d 分钟%n已完成任务：%s%n逾期未完成任务：%s",
+          var ctx = contextAssembler.loadDailyReviewContext(userId, date);
+          runReviewStream(
+              emitter,
+              userId,
+              "daily",
+              "DAILY_REVIEW",
+              "review-daily",
+              date.toString(),
+              DAILY_SECTIONS,
+              ctx.userPrompt(),
+              startedNanos,
+              chunkConsumer ->
+                  demoProvider.streamDailyReview(
                       date,
-                      stats.plannedCount(),
-                      stats.completedCount(),
-                      stats.importantCompletedCount(),
-                      stats.overdueCount(),
-                      stats.focusMinutes(),
-                      completedTitles.isEmpty() ? "无" : String.join("；", completedTitles),
-                      overdueTitles.isEmpty() ? "无" : String.join("；", overdueTitles));
-              try {
-                AiResponseParsers.SectionStreamRouter router =
-                    new AiResponseParsers.SectionStreamRouter(
-                        DAILY_SECTIONS,
-                        (section, text) ->
-                            sendEvent(emitter, "delta", Map.of("section", section, "text", text)));
-                LlmResult llm = openAiClient.streamText(systemPrompt, userPrompt, router::accept);
-                router.finish();
-                AiResponseParsers.ParsedReviewOutput parsed =
-                    AiResponseParsers.parseStructuredReview(llm.content(), DAILY_SECTIONS);
-                ReviewDraftResult result =
-                    new ReviewDraftResult(
-                        "daily",
-                        date.toString(),
-                        parsed.sections(),
-                        parsed.suggestedTasks(),
-                        "LIVE",
-                        llm.model());
-                recordAudit(
-                    userId,
-                    "DAILY_REVIEW",
-                    llm.provider(),
-                    llm.model(),
-                    "SUCCESS",
-                    llm.promptTokens(),
-                    llm.completionTokens(),
-                    elapsedMs(startedNanos),
-                    null);
-                sendEvent(emitter, "done", result);
-                emitter.complete();
-                return;
-              } catch (ApiException exception) {
-                if (!properties.isDemoFallbackEnabled()) {
-                  recordAudit(
-                      userId,
-                      "DAILY_REVIEW",
-                      openAiClient.providerName(),
-                      openAiClient.modelName(),
-                      "ERROR",
-                      null,
-                      null,
-                      elapsedMs(startedNanos),
-                      exception.getCode());
-                  sendEvent(
-                      emitter,
-                      "error",
-                      Map.of("code", exception.getCode(), "message", exception.getMessage()));
-                  emitter.complete();
-                  return;
-                }
-                log.warn(
-                    "AI daily review stream failed ({}), falling back to demo",
-                    exception.getCode());
-              }
-            }
-
-            sendEvent(
-                emitter,
-                "meta",
-                Map.of(
-                    "engineMode",
-                    "DEMO_FALLBACK",
-                    "model",
-                    HeuristicDemoProvider.MODEL_NAME,
-                    "period",
-                    date.toString()));
-            StringBuilder raw = new StringBuilder();
-            AiResponseParsers.SectionStreamRouter router =
-                new AiResponseParsers.SectionStreamRouter(
-                    DAILY_SECTIONS,
-                    (section, text) ->
-                        sendEvent(emitter, "delta", Map.of("section", section, "text", text)));
-            demoProvider.streamDailyReview(
-                date,
-                stats.plannedCount(),
-                stats.completedCount(),
-                stats.overdueCount(),
-                stats.focusMinutes(),
-                completedTitles,
-                overdueTitles,
-                chunk -> {
-                  raw.append(chunk);
-                  router.accept(chunk);
-                });
-            router.finish();
-            AiResponseParsers.ParsedReviewOutput parsed =
-                AiResponseParsers.parseStructuredReview(raw.toString(), DAILY_SECTIONS);
-            ReviewDraftResult result =
-                new ReviewDraftResult(
-                    "daily",
-                    date.toString(),
-                    parsed.sections(),
-                    parsed.suggestedTasks(),
-                    "DEMO_FALLBACK",
-                    HeuristicDemoProvider.MODEL_NAME);
-            recordAudit(
-                userId,
-                "DAILY_REVIEW",
-                HeuristicDemoProvider.PROVIDER_NAME,
-                HeuristicDemoProvider.MODEL_NAME,
-                "DEMO",
-                null,
-                null,
-                elapsedMs(startedNanos),
-                null);
-            sendEvent(emitter, "done", result);
-            emitter.complete();
-          } catch (Exception error) {
-            log.warn("SSE daily review stream aborted", error);
-            emitter.completeWithError(error);
-          }
+                      ctx.stats().plannedCount(),
+                      ctx.stats().completedCount(),
+                      ctx.stats().overdueCount(),
+                      ctx.stats().focusMinutes(),
+                      ctx.completedTitles(),
+                      ctx.overdueTitles(),
+                      chunkConsumer));
         });
-
-    return emitter;
   }
 
   public SseEmitter streamWeeklyReview(Long userId, LocalDate targetDate) {
+    return streamWeeklyReview(userId, false, targetDate);
+  }
+
+  public SseEmitter streamWeeklyReview(Long userId, boolean demo, LocalDate targetDate) {
     ensureEnabled();
-    rateLimiter.checkAndAcquire(userId);
+    rateLimiter.checkAndAcquire(userId, demo);
     LocalDate anchor =
         targetDate != null ? targetDate : LocalDate.now(clock.withZone(TaskService.BUSINESS_ZONE));
     LocalDate weekStart = WeeklyReviewService.normalizeWeekStart(anchor);
     LocalDate weekEnd = weekStart.plusDays(6);
+    return openBoundedStream(
+        emitter -> {
+          long startedNanos = System.nanoTime();
+          var ctx = contextAssembler.loadWeeklyReviewContext(userId, weekStart, weekEnd);
+          runReviewStream(
+              emitter,
+              userId,
+              "weekly",
+              "WEEKLY_REVIEW",
+              "review-weekly",
+              ctx.periodLabel(),
+              WEEKLY_SECTIONS,
+              ctx.userPrompt(),
+              startedNanos,
+              chunkConsumer ->
+                  demoProvider.streamWeeklyReview(
+                      weekStart,
+                      weekEnd,
+                      ctx.stats().plannedCount(),
+                      ctx.stats().completedCount(),
+                      ctx.stats().totalFocusMinutes(),
+                      ctx.stats().reviewedDays(),
+                      ctx.stats().quadrantBreakdown(),
+                      chunkConsumer));
+        });
+  }
+
+  private SseEmitter openBoundedStream(Consumer<SseEmitter> task) {
+    if (!streamPermits.tryAcquire()) {
+      throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_BUSY", "当前 AI 并发请求较多，请稍后再试");
+    }
+    AtomicBoolean released = new AtomicBoolean(false);
+    Runnable release =
+        () -> {
+          if (released.compareAndSet(false, true)) {
+            streamPermits.release();
+          }
+        };
     SseEmitter emitter =
         new SseEmitter(Duration.ofSeconds(properties.resolvedTimeoutSeconds() + 15L).toMillis());
+    emitter.onCompletion(release);
+    emitter.onTimeout(release);
+    emitter.onError(ignored -> release.run());
 
     streamExecutor.submit(
         () -> {
-          long startedNanos = System.nanoTime();
           try {
-            WeeklyReviewResponse weekly = weeklyReviewService.get(userId, weekStart);
-            var stats = weekly.statistics();
-            List<DailyReviewEntity> dailyNotes =
-                dailyReviewMapper.selectList(
-                    Wrappers.<DailyReviewEntity>lambdaQuery()
-                        .eq(DailyReviewEntity::getUserId, userId)
-                        .ge(DailyReviewEntity::getReviewDate, weekStart)
-                        .le(DailyReviewEntity::getReviewDate, weekEnd));
-            String notesDigest =
-                dailyNotes == null || dailyNotes.isEmpty()
-                    ? "本周暂无每日复盘记录"
-                    : dailyNotes.stream()
-                        .map(
-                            r ->
-                                r.getReviewDate()
-                                    + "：好="
-                                    + safeText(r.getWentWell())
-                                    + " / 阻="
-                                    + safeText(r.getObstacles()))
-                        .reduce((a, b) -> a + "\n" + b)
-                        .orElse("无");
-            String periodLabel = weekStart + " ~ " + weekEnd;
-
-            if (openAiClient.isLive()) {
-              sendEvent(
-                  emitter,
-                  "meta",
-                  Map.of(
-                      "engineMode",
-                      "LIVE",
-                      "model",
-                      openAiClient.modelName(),
-                      "period",
-                      periodLabel));
-              String systemPrompt = promptRegistry.render("review-weekly", Map.of());
-              String userPrompt =
-                  String.format(
-                      "周期：%s%n计划数：%d%n完成数：%d%n总专注分钟：%d%n已复盘天数：%d%n四象限完成分布：%s%n本周每日复盘摘录：%n%s",
-                      periodLabel,
-                      stats.plannedCount(),
-                      stats.completedCount(),
-                      stats.totalFocusMinutes(),
-                      stats.reviewedDays(),
-                      stats.quadrantBreakdown(),
-                      notesDigest);
-              try {
-                AiResponseParsers.SectionStreamRouter router =
-                    new AiResponseParsers.SectionStreamRouter(
-                        WEEKLY_SECTIONS,
-                        (section, text) ->
-                            sendEvent(emitter, "delta", Map.of("section", section, "text", text)));
-                LlmResult llm = openAiClient.streamText(systemPrompt, userPrompt, router::accept);
-                router.finish();
-                AiResponseParsers.ParsedReviewOutput parsed =
-                    AiResponseParsers.parseStructuredReview(llm.content(), WEEKLY_SECTIONS);
-                ReviewDraftResult result =
-                    new ReviewDraftResult(
-                        "weekly",
-                        periodLabel,
-                        parsed.sections(),
-                        parsed.suggestedTasks(),
-                        "LIVE",
-                        llm.model());
-                recordAudit(
-                    userId,
-                    "WEEKLY_REVIEW",
-                    llm.provider(),
-                    llm.model(),
-                    "SUCCESS",
-                    llm.promptTokens(),
-                    llm.completionTokens(),
-                    elapsedMs(startedNanos),
-                    null);
-                sendEvent(emitter, "done", result);
-                emitter.complete();
-                return;
-              } catch (ApiException exception) {
-                if (!properties.isDemoFallbackEnabled()) {
-                  recordAudit(
-                      userId,
-                      "WEEKLY_REVIEW",
-                      openAiClient.providerName(),
-                      openAiClient.modelName(),
-                      "ERROR",
-                      null,
-                      null,
-                      elapsedMs(startedNanos),
-                      exception.getCode());
-                  sendEvent(
-                      emitter,
-                      "error",
-                      Map.of("code", exception.getCode(), "message", exception.getMessage()));
-                  emitter.complete();
-                  return;
-                }
-                log.warn(
-                    "AI weekly review stream failed ({}), falling back to demo",
-                    exception.getCode());
-              }
-            }
-
-            sendEvent(
-                emitter,
-                "meta",
-                Map.of(
-                    "engineMode",
-                    "DEMO_FALLBACK",
-                    "model",
-                    HeuristicDemoProvider.MODEL_NAME,
-                    "period",
-                    periodLabel));
-            StringBuilder raw = new StringBuilder();
-            AiResponseParsers.SectionStreamRouter router =
-                new AiResponseParsers.SectionStreamRouter(
-                    WEEKLY_SECTIONS,
-                    (section, text) ->
-                        sendEvent(emitter, "delta", Map.of("section", section, "text", text)));
-            demoProvider.streamWeeklyReview(
-                weekStart,
-                weekEnd,
-                stats.plannedCount(),
-                stats.completedCount(),
-                stats.totalFocusMinutes(),
-                stats.reviewedDays(),
-                stats.quadrantBreakdown(),
-                chunk -> {
-                  raw.append(chunk);
-                  router.accept(chunk);
-                });
-            router.finish();
-            AiResponseParsers.ParsedReviewOutput parsed =
-                AiResponseParsers.parseStructuredReview(raw.toString(), WEEKLY_SECTIONS);
-            ReviewDraftResult result =
-                new ReviewDraftResult(
-                    "weekly",
-                    periodLabel,
-                    parsed.sections(),
-                    parsed.suggestedTasks(),
-                    "DEMO_FALLBACK",
-                    HeuristicDemoProvider.MODEL_NAME);
-            recordAudit(
-                userId,
-                "WEEKLY_REVIEW",
-                HeuristicDemoProvider.PROVIDER_NAME,
-                HeuristicDemoProvider.MODEL_NAME,
-                "DEMO",
-                null,
-                null,
-                elapsedMs(startedNanos),
-                null);
-            sendEvent(emitter, "done", result);
-            emitter.complete();
+            task.accept(emitter);
           } catch (Exception error) {
-            log.warn("SSE weekly review stream aborted", error);
+            log.warn("SSE review stream aborted", error);
             emitter.completeWithError(error);
+          } finally {
+            release.run();
           }
         });
-
     return emitter;
+  }
+
+  private void runReviewStream(
+      SseEmitter emitter,
+      Long userId,
+      String periodType,
+      String featureName,
+      String promptName,
+      String periodLabel,
+      List<String> sections,
+      String userPrompt,
+      long startedNanos,
+      Consumer<Consumer<String>> demoStreamer) {
+    if (canAttemptLiveCall()) {
+      sendEvent(
+          emitter,
+          "meta",
+          Map.of("engineMode", "LIVE", "model", openAiClient.modelName(), "period", periodLabel));
+      String systemPrompt = promptRegistry.render(promptName, Map.of());
+      try {
+        AiResponseParsers.SectionStreamRouter router =
+            new AiResponseParsers.SectionStreamRouter(
+                sections,
+                (section, text) ->
+                    sendEvent(emitter, "delta", Map.of("section", section, "text", text)));
+        LlmResult llm = openAiClient.streamText(systemPrompt, userPrompt, router::accept);
+        router.finish();
+        circuitBreaker.recordSuccess();
+        AiResponseParsers.ParsedReviewOutput parsed =
+            AiResponseParsers.parseStructuredReview(llm.content(), sections);
+        ReviewDraftResult result =
+            new ReviewDraftResult(
+                periodType,
+                periodLabel,
+                parsed.sections(),
+                parsed.suggestedTasks(),
+                "LIVE",
+                llm.model());
+        auditService.record(
+            userId,
+            featureName,
+            llm.provider(),
+            llm.model(),
+            "SUCCESS",
+            llm.promptTokens(),
+            llm.completionTokens(),
+            elapsedMs(startedNanos),
+            null);
+        sendEvent(emitter, "done", result);
+        emitter.complete();
+        return;
+      } catch (ApiException exception) {
+        circuitBreaker.recordFailure();
+        if (!properties.isDemoFallbackEnabled()) {
+          auditService.record(
+              userId,
+              featureName,
+              openAiClient.providerName(),
+              openAiClient.modelName(),
+              "ERROR",
+              null,
+              null,
+              elapsedMs(startedNanos),
+              exception.getCode());
+          sendEvent(
+              emitter,
+              "error",
+              Map.of("code", exception.getCode(), "message", exception.getMessage()));
+          emitter.complete();
+          return;
+        }
+        log.warn(
+            "AI {} stream failed ({}), falling back to demo", featureName, exception.getCode());
+      }
+    }
+
+    sendEvent(
+        emitter,
+        "meta",
+        Map.of(
+            "engineMode",
+            "DEMO_FALLBACK",
+            "model",
+            HeuristicDemoProvider.MODEL_NAME,
+            "period",
+            periodLabel));
+    StringBuilder raw = new StringBuilder();
+    AiResponseParsers.SectionStreamRouter router =
+        new AiResponseParsers.SectionStreamRouter(
+            sections,
+            (section, text) ->
+                sendEvent(emitter, "delta", Map.of("section", section, "text", text)));
+    demoStreamer.accept(
+        chunk -> {
+          raw.append(chunk);
+          router.accept(chunk);
+        });
+    router.finish();
+    AiResponseParsers.ParsedReviewOutput parsed =
+        AiResponseParsers.parseStructuredReview(raw.toString(), sections);
+    ReviewDraftResult result =
+        new ReviewDraftResult(
+            periodType,
+            periodLabel,
+            parsed.sections(),
+            parsed.suggestedTasks(),
+            "DEMO_FALLBACK",
+            HeuristicDemoProvider.MODEL_NAME);
+    auditService.record(
+        userId,
+        featureName,
+        HeuristicDemoProvider.PROVIDER_NAME,
+        HeuristicDemoProvider.MODEL_NAME,
+        "DEMO",
+        null,
+        null,
+        elapsedMs(startedNanos),
+        null);
+    sendEvent(emitter, "done", result);
+    emitter.complete();
+  }
+
+  private boolean canAttemptLiveCall() {
+    if (!openAiClient.isLive()) {
+      return false;
+    }
+    if (!circuitBreaker.allowLiveCall()) {
+      log.warn("AI circuit breaker is OPEN, short-circuiting live LLM call");
+      return false;
+    }
+    if (!rateLimiter.tryAcquireGlobalDailyLiveBudget()) {
+      log.warn("Global daily LIVE AI budget exhausted, degrading gracefully to demo engine");
+      return false;
+    }
+    return true;
+  }
+
+  private void ensureFallbackAllowed() {
+    if (!properties.isDemoFallbackEnabled()) {
+      throw new ApiException(
+          HttpStatus.SERVICE_UNAVAILABLE, "AI_NOT_CONFIGURED", "AI 实时服务暂不可用或未配置密钥");
+    }
   }
 
   private CaptureParseResponse fallbackCapture(
@@ -609,7 +534,7 @@ public class AiOrchestrator {
       String auditStatus,
       String errorCode) {
     List<ParsedTaskDraft> drafts = demoProvider.parseCapture(input, today);
-    recordAudit(
+    auditService.record(
         userId,
         "CAPTURE_PARSE",
         HeuristicDemoProvider.PROVIDER_NAME,
@@ -636,7 +561,7 @@ public class AiOrchestrator {
       String auditStatus,
       String errorCode) {
     UnstuckResponse response = demoProvider.buildUnstuck(task, stuckDays, postponeCount, userNote);
-    recordAudit(
+    auditService.record(
         userId,
         "TASK_UNSTUCK",
         HeuristicDemoProvider.PROVIDER_NAME,
@@ -663,33 +588,6 @@ public class AiOrchestrator {
     return Math.max(0L, Duration.between(created, clock.instant()).toDays());
   }
 
-  private void recordAudit(
-      Long userId,
-      String feature,
-      String provider,
-      String model,
-      String status,
-      Integer promptTokens,
-      Integer completionTokens,
-      int latencyMs,
-      String errorCode) {
-    try {
-      AiInvocationEntity entity = new AiInvocationEntity();
-      entity.setUserId(userId);
-      entity.setFeature(feature);
-      entity.setProvider(provider);
-      entity.setModel(model);
-      entity.setStatus(status);
-      entity.setPromptTokens(promptTokens);
-      entity.setCompletionTokens(completionTokens);
-      entity.setLatencyMs(latencyMs);
-      entity.setErrorCode(errorCode);
-      invocationMapper.insert(entity);
-    } catch (Exception ignored) {
-      // 审计写入失败不阻断用户主流程
-    }
-  }
-
   private void sendEvent(SseEmitter emitter, String name, Object payload) {
     try {
       emitter.send(SseEmitter.event().name(name).data(payload, MediaType.APPLICATION_JSON));
@@ -700,9 +598,5 @@ public class AiOrchestrator {
 
   private int elapsedMs(long startedNanos) {
     return (int) Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
-  }
-
-  private String safeText(String text) {
-    return StringUtils.hasText(text) ? text.trim() : "无";
   }
 }

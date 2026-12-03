@@ -1,0 +1,25 @@
+# Lumina Quadrant 2.0 — Caddy 自动 HTTPS 反向代理示例
+# 使用时机：域名备案/解析完成、微信小程序审核通过后，1 分钟切入全站 HTTPS + 真机小程序直连！
+#
+# 配合 .env.prod 修改：
+#   LUMINA_WEB_BIND_HOST=127.0.0.1
+#   LUMINA_WEB_PORT=18088
+#   SESSION_COOKIE_SECURE=true
+#   LUMINA_CORS_ALLOWED_ORIGINS=https://lumina.example.com
+#
+# 然后将下方域名替换为你的正式域名并放到 /etc/caddy/Caddyfile，执行：
+#   sudo systemctl reload caddy
+
+lumina.example.com {
+    encode zstd gzip
+
+    reverse_proxy 127.0.0.1:18088 {
+        # 关键：关闭缓冲，保障 AI 复盘 SSE 流式逐字输出零延迟
+        flush_interval -1
+
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}

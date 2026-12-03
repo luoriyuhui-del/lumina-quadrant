@@ -47,6 +47,7 @@ services:
       - lumina-prod-net
 
   backend:
+    image: lumina-quadrant-backend:${LUMINA_IMAGE_TAG:-latest}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -90,6 +91,7 @@ services:
       - lumina-prod-net
 
   frontend:
+    image: lumina-quadrant-frontend:${LUMINA_IMAGE_TAG:-latest}
     build:
       context: ./frontend
       dockerfile: Dockerfile
@@ -98,7 +100,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${LUMINA_WEB_PORT:-18088}:80"
+      - "${LUMINA_WEB_BIND_HOST:-127.0.0.1}:${LUMINA_WEB_PORT:-18088}:80"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null 2>&1 || exit 1"]
       interval: 10s

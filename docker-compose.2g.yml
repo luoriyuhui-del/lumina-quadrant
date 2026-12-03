@@ -1,0 +1,51 @@
+# 2核2G 云服务器专用内存瘦身 & 日志轮转覆写配置
+# 用法（与主生产文件叠加，避免在 2G 云主机上现场 build）：
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml -f docker-compose.2g.yml up -d --no-build
+#
+# 四容器硬上限合计 1216MB，实际稳态占用约 700MB ~ 880MB，为宿主机 OS 留足余量。
+
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  mysql:
+    # 关闭 performance_schema 并收敛 InnoDB 缓冲池，可将 MySQL 8 内存从 ~600MB 压至 ~220MB
+    command: !override
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+      - --innodb-buffer-pool-size=192M
+      - --innodb-log-buffer-size=8M
+      - --performance-schema=OFF
+      - --max-connections=60
+      - --table-open-cache=256
+      - --tmp-table-size=16M
+      - --max-heap-table-size=16M
+    mem_limit: 448m
+    memswap_limit: 896m
+    logging: *default-logging
+
+  redis:
+    command: !override
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --maxmemory 96mb --maxmemory-policy allkeys-lru --requirepass "$$LUMINA_REDIS_PASSWORD"
+    mem_limit: 128m
+    memswap_limit: 256m
+    logging: *default-logging
+
+  backend:
+    environment:
+      # 显式收紧 JVM 堆与元空间上限，防止容器触顶被 Linux OOM Killer 误杀
+      JAVA_TOOL_OPTIONS: ${LUMINA_JAVA_OPTS:--Xms128m -Xmx384m -XX:MaxMetaspaceSize=160m}
+    mem_limit: 576m
+    memswap_limit: 1024m
+    logging: *default-logging
+
+  frontend:
+    mem_limit: 64m
+    memswap_limit: 128m
+    logging: *default-logging

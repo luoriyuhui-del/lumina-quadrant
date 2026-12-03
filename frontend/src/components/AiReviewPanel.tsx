@@ -44,6 +44,7 @@ export function AiReviewPanel({
   const [addedTitles, setAddedTitles] = useState<string[]>([])
   const [addingTitle, setAddingTitle] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const adoptingSetRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
     return () => {
@@ -96,6 +97,13 @@ export function AiReviewPanel({
   }
 
   async function adoptTask(task: SuggestedActionTask) {
+    if (
+      addedTitles.includes(task.title) ||
+      adoptingSetRef.current.has(task.title)
+    ) {
+      return
+    }
+    adoptingSetRef.current.add(task.title)
     setAddingTitle(task.title)
     setError(null)
     try {
@@ -113,6 +121,7 @@ export function AiReviewPanel({
         reason instanceof ApiError ? reason.message : '加入看板失败，请重试。',
       )
     } finally {
+      adoptingSetRef.current.delete(task.title)
       setAddingTitle(null)
     }
   }
@@ -147,7 +156,7 @@ export function AiReviewPanel({
               中止生成
             </Button>
           ) : (
-            <Button variant="secondary" onClick={generate}>
+            <Button variant="secondary" throttleMs={800} onClick={generate}>
               <Sparkle size={14} aria-hidden="true" />
               {hasDraft
                 ? '重新生成草稿'

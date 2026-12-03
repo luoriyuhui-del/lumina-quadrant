@@ -147,17 +147,25 @@
           v-model="formValues[sec.key]"
           class="write-card__textarea"
           :placeholder="sec.placeholder"
+          placeholder-style="color: #94a3b8; font-size: 14px;"
           :maxlength="1000"
-          auto-height
+          :cursor-spacing="24"
+          :disable-default-padding="true"
+          @input="onFieldInput"
         />
+      </view>
+
+      <view class="autosave-bar">
+        <view class="autosave-dot" :class="`autosave-dot--${autoSaveState}`" />
+        <text class="autosave-text">{{ autoSaveLabel }}</text>
       </view>
 
       <button
         class="pill-btn pill-btn--primary save-btn tap-scale"
-        :disabled="saving"
-        @tap="saveReview"
+        :disabled="saving || autoSaving"
+        @tap="handleManualSave"
       >
-        {{ saving ? '正在保存…' : mode === 'daily' ? '保存今日复盘' : '保存本周复盘' }}
+        {{ saving ? '正在保存…' : mode === 'daily' ? '立即保存今日复盘' : '立即保存本周复盘' }}
       </button>
     </view>
 
@@ -188,6 +196,7 @@ import {
   todayInShanghai,
   weekStartOf,
 } from '@/utils/dates'
+import { debounce, formatClockTime, throttle } from '@/utils/timing'
 import TopNavBar from '@/components/TopNavBar.vue'
 import CustomTabBar from '@/components/CustomTabBar.vue'
 import AppOverlays from '@/components/AppOverlays.vue'
@@ -200,8 +209,20 @@ const date = ref(todayInShanghai())
 const dailyData = ref<DailyReview | null>(null)
 const weeklyData = ref<WeeklyReview | null>(null)
 const saving = ref(false)
+const autoSaving = ref(false)
+const autoSaveState = ref<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle')
+const lastSavedAt = ref('')
 
 const formValues = reactive<Record<string, string>>({
+  wentWell: '',
+  obstacles: '',
+  tomorrowImprovement: '',
+  highlights: '',
+  blockers: '',
+  nextWeekFocus: '',
+})
+
+const savedSnapshot = reactive<Record<string, string>>({
   wentWell: '',
   obstacles: '',
   tomorrowImprovement: '',
@@ -215,6 +236,7 @@ const streamMeta = ref<ReviewStreamMeta | null>(null)
 const streamSections = reactive<Record<string, string>>({})
 const streamResult = ref<ReviewDraftResult | null>(null)
 const adoptedTitles = ref<string[]>([])
+const adoptingSet = new Set<string>()
 let abortStream: (() => void) | null = null
 
 const dailySections = [
@@ -276,6 +298,36 @@ const hasManualText = computed(() =>
   activeSections.value.some((s) => (formValues[s.key] ?? '').trim().length > 0),
 )
 
+const isDirty = computed(() =>
+  activeSections.value.some(
+    (s) => (formValues[s.key] ?? '').trim() !== (savedSnapshot[s.key] ?? '').trim(),
+  ),
+)
+
+const autoSaveLabel = computed(() => {
+  if (autoSaveState.value === 'saving' || autoSaving.value) return '正在自动保存…'
+  if (autoSaveState.value === 'error') return '自动保存失败，请点击下方按钮重试'
+  if (isDirty.value) return '有未保存修改，停笔后将自动保存…'
+  if (autoSaveState.value === 'saved' && lastSavedAt.value) {
+    return `已于 ${lastSavedAt.value} 自动同步`
+  }
+  return '支持停笔自动保存'
+})
+
+const debouncedAutoSave = debounce(() => {
+  void persistReview(true)
+}, 1200)
+
+function onFieldInput() {
+  if (isDirty.value) {
+    autoSaveState.value = 'pending'
+    debouncedAutoSave()
+  } else {
+    debouncedAutoSave.cancel()
+    autoSaveState.value = 'idle'
+  }
+}
+
 function resetStreamState() {
   abortStream?.()
   abortStream = null
@@ -291,19 +343,27 @@ function resetStreamState() {
 async function load() {
   const ok = await auth.ensureAuthenticated()
   if (!ok) return
+  debouncedAutoSave.cancel()
   resetStreamState()
+  autoSaveState.value = 'idle'
   if (mode.value === 'daily') {
     const res = await luminaApi.dailyReview(date.value)
     dailyData.value = res
     formValues.wentWell = res.wentWell ?? ''
     formValues.obstacles = res.obstacles ?? ''
     formValues.tomorrowImprovement = res.tomorrowImprovement ?? ''
+    savedSnapshot.wentWell = formValues.wentWell
+    savedSnapshot.obstacles = formValues.obstacles
+    savedSnapshot.tomorrowImprovement = formValues.tomorrowImprovement
   } else {
     const res = await luminaApi.weeklyReview(weekStart.value)
     weeklyData.value = res
     formValues.highlights = res.highlights ?? ''
     formValues.blockers = res.blockers ?? ''
     formValues.nextWeekFocus = res.nextWeekFocus ?? ''
+    savedSnapshot.highlights = formValues.highlights
+    savedSnapshot.blockers = formValues.blockers
+    savedSnapshot.nextWeekFocus = formValues.nextWeekFocus
   }
 }
 
@@ -312,19 +372,26 @@ onShow(() => {
 })
 
 onHide(() => {
+  if (isDirty.value) {
+    debouncedAutoSave.flush()
+  } else {
+    debouncedAutoSave.cancel()
+  }
   abortStream?.()
 })
 
 function switchMode(next: 'daily' | 'weekly') {
   if (mode.value === next) return
+  debouncedAutoSave.cancel()
   mode.value = next
   void load()
 }
 
-function stepDate(dir: -1 | 1) {
+const stepDate = throttle((dir: -1 | 1) => {
+  debouncedAutoSave.cancel()
   date.value = shiftDate(date.value, mode.value === 'daily' ? dir : dir * 7)
   void load()
-}
+}, 350)
 
 async function startStream() {
   resetStreamState()
@@ -389,11 +456,13 @@ function applyDraft(strategy: 'replace' | 'append') {
       formValues[sec.key] = incoming
     }
   }
-  uni.showToast({ title: '已填入表单，记得保存', icon: 'none' })
+  uni.showToast({ title: '已填入表单，将自动保存', icon: 'none' })
+  onFieldInput()
 }
 
 async function adoptSuggested(task: SuggestedActionTask) {
-  if (adoptedTitles.value.includes(task.title)) return
+  if (adoptedTitles.value.includes(task.title) || adoptingSet.has(task.title)) return
+  adoptingSet.add(task.title)
   try {
     await luminaApi.createTask({
       title: task.title,
@@ -407,32 +476,83 @@ async function adoptSuggested(task: SuggestedActionTask) {
     uni.showToast({ title: '已加入明日看板', icon: 'none' })
   } catch (err) {
     uni.showToast({ title: err instanceof Error ? err.message : '加入失败', icon: 'none' })
+  } finally {
+    adoptingSet.delete(task.title)
   }
 }
 
-async function saveReview() {
-  saving.value = true
+async function persistReview(isAuto: boolean) {
+  if (saving.value || autoSaving.value) return
+  if (isAuto && !isDirty.value) {
+    autoSaveState.value = 'idle'
+    return
+  }
+
+  const targetMode = mode.value
+  const targetDate = date.value
+  const targetWeekStart = weekStart.value
+  const payload =
+    targetMode === 'daily'
+      ? {
+          wentWell: formValues.wentWell.trim() || null,
+          obstacles: formValues.obstacles.trim() || null,
+          tomorrowImprovement: formValues.tomorrowImprovement.trim() || null,
+        }
+      : {
+          highlights: formValues.highlights.trim() || null,
+          blockers: formValues.blockers.trim() || null,
+          nextWeekFocus: formValues.nextWeekFocus.trim() || null,
+        }
+
+  if (isAuto) {
+    autoSaving.value = true
+    autoSaveState.value = 'saving'
+  } else {
+    saving.value = true
+  }
+
   try {
-    if (mode.value === 'daily') {
-      dailyData.value = await luminaApi.saveDailyReview(date.value, {
-        wentWell: formValues.wentWell.trim() || null,
-        obstacles: formValues.obstacles.trim() || null,
-        tomorrowImprovement: formValues.tomorrowImprovement.trim() || null,
-      })
+    if (targetMode === 'daily') {
+      const res = await luminaApi.saveDailyReview(
+        targetDate,
+        payload as { wentWell: string | null; obstacles: string | null; tomorrowImprovement: string | null },
+      )
+      if (mode.value !== 'daily' || date.value !== targetDate) return
+      dailyData.value = res
+      savedSnapshot.wentWell = res.wentWell ?? ''
+      savedSnapshot.obstacles = res.obstacles ?? ''
+      savedSnapshot.tomorrowImprovement = res.tomorrowImprovement ?? ''
     } else {
-      weeklyData.value = await luminaApi.saveWeeklyReview(weekStart.value, {
-        highlights: formValues.highlights.trim() || null,
-        blockers: formValues.blockers.trim() || null,
-        nextWeekFocus: formValues.nextWeekFocus.trim() || null,
-      })
+      const res = await luminaApi.saveWeeklyReview(
+        targetWeekStart,
+        payload as { highlights: string | null; blockers: string | null; nextWeekFocus: string | null },
+      )
+      if (mode.value !== 'weekly' || weekStart.value !== targetWeekStart) return
+      weeklyData.value = res
+      savedSnapshot.highlights = res.highlights ?? ''
+      savedSnapshot.blockers = res.blockers ?? ''
+      savedSnapshot.nextWeekFocus = res.nextWeekFocus ?? ''
     }
-    uni.showToast({ title: '复盘已保存', icon: 'none' })
+    lastSavedAt.value = formatClockTime()
+    autoSaveState.value = 'saved'
+    if (!isAuto) {
+      uni.showToast({ title: '复盘已保存', icon: 'none' })
+    }
   } catch (err) {
-    uni.showToast({ title: err instanceof Error ? err.message : '保存失败', icon: 'none' })
+    autoSaveState.value = 'error'
+    if (!isAuto) {
+      uni.showToast({ title: err instanceof Error ? err.message : '保存失败', icon: 'none' })
+    }
   } finally {
-    saving.value = false
+    if (isAuto) autoSaving.value = false
+    else saving.value = false
   }
 }
+
+const handleManualSave = throttle(() => {
+  debouncedAutoSave.cancel()
+  void persistReview(false)
+}, 500)
 </script>
 
 <style scoped lang="scss">
@@ -678,15 +798,54 @@ async function saveReview() {
 
 .write-card__textarea {
   width: 100%;
-  min-height: 68px;
+  height: 86px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--input-bg);
+  border: 1.5px solid var(--border-input);
   font-size: 14.5px;
-  line-height: 1.6;
+  line-height: 1.55;
   color: var(--text-primary);
+}
+
+.autosave-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 4px 8px;
+}
+
+.autosave-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--text-muted);
+}
+
+.autosave-dot--pending {
+  background: var(--warning);
+}
+
+.autosave-dot--saving {
+  background: var(--brand);
+}
+
+.autosave-dot--saved {
+  background: var(--success);
+}
+
+.autosave-dot--error {
+  background: var(--danger);
+}
+
+.autosave-text {
+  font-size: 12.5px;
+  color: var(--text-secondary);
 }
 
 .save-btn {
   width: 100%;
   min-height: 46px;
-  margin-top: 6px;
+  margin-top: 2px;
 }
 </style>

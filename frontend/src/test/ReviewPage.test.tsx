@@ -124,4 +124,36 @@ describe('ReviewPage', () => {
       '专注完成了 25 分钟核心任务。',
     )
   })
+
+  it('auto-saves review content after user pauses typing (debounce)', async () => {
+    vi.mocked(api.saveReview).mockClear()
+    vi.mocked(api.review).mockResolvedValue(review)
+    vi.mocked(api.weeklyReview).mockResolvedValue(weekly)
+    vi.mocked(api.saveReview).mockResolvedValue({
+      ...review,
+      exists: true,
+      wentWell: '停笔自动保存测试',
+      createdAt: '2026-10-27T08:05:00Z',
+      updatedAt: '2026-10-27T08:05:00Z',
+    })
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/review?date=2026-10-27']}>
+        <ReviewPage />
+      </MemoryRouter>,
+    )
+
+    await user.type(await screen.findByLabelText('做得好'), '停笔自动保存测试')
+    expect(api.saveReview).not.toHaveBeenCalled()
+
+    expect(
+      await screen.findByText(/已于 .+ 自动保存。/, {}, { timeout: 3000 }),
+    ).toBeVisible()
+    expect(api.saveReview).toHaveBeenCalledTimes(1)
+    expect(api.saveReview).toHaveBeenCalledWith(
+      '2026-10-27',
+      expect.objectContaining({ wentWell: '停笔自动保存测试' }),
+    )
+  })
 })

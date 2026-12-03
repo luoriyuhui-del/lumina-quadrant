@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react'
 import { CaretLeft, CaretRight } from '@phosphor-icons/react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
@@ -17,10 +23,13 @@ import {
   todayInShanghai,
   weekStartOf,
 } from '../app/dates'
+import { formatClockTime } from '../app/timing'
 import { Button } from '../components/Button'
 import { PageHeader } from '../components/PageHeader'
 import { ErrorState, LoadingState } from '../components/AsyncState'
 import { AiReviewPanel } from '../components/AiReviewPanel'
+
+const AUTO_SAVE_DELAY_MS = 1200
 
 const blankDaily: ReviewInput = {
   wentWell: null,
@@ -45,6 +54,44 @@ const WEEKLY_SECTIONS = [
   { key: 'blockers', label: '主要阻塞与消耗' },
   { key: 'nextWeekFocus', label: '下周核心聚焦' },
 ]
+
+function normalizeDaily(input: ReviewInput): ReviewInput {
+  return {
+    wentWell: input.wentWell?.trim() ? input.wentWell : null,
+    obstacles: input.obstacles?.trim() ? input.obstacles : null,
+    tomorrowImprovement: input.tomorrowImprovement?.trim()
+      ? input.tomorrowImprovement
+      : null,
+  }
+}
+
+function normalizeWeekly(input: WeeklyReviewInput): WeeklyReviewInput {
+  return {
+    highlights: input.highlights?.trim() ? input.highlights : null,
+    blockers: input.blockers?.trim() ? input.blockers : null,
+    nextWeekFocus: input.nextWeekFocus?.trim() ? input.nextWeekFocus : null,
+  }
+}
+
+function sameDaily(a: ReviewInput, b: ReviewInput): boolean {
+  const na = normalizeDaily(a)
+  const nb = normalizeDaily(b)
+  return (
+    na.wentWell === nb.wentWell &&
+    na.obstacles === nb.obstacles &&
+    na.tomorrowImprovement === nb.tomorrowImprovement
+  )
+}
+
+function sameWeekly(a: WeeklyReviewInput, b: WeeklyReviewInput): boolean {
+  const na = normalizeWeekly(a)
+  const nb = normalizeWeekly(b)
+  return (
+    na.highlights === nb.highlights &&
+    na.blockers === nb.blockers &&
+    na.nextWeekFocus === nb.nextWeekFocus
+  )
+}
 
 function mergeText(current: string | null, incoming: string, append: boolean) {
   const cleanIncoming = incoming.trim()
@@ -76,8 +123,27 @@ export function ReviewPage() {
   const [weeklyVersion, setWeeklyVersion] = useState<string | null>(null)
 
   const [saving, setSaving] = useState(false)
+  const [autoSaving, setAutoSaving] = useState(false)
+  const [composing, setComposing] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const activeContextRef = useRef({ mode, date, weekStart })
+  const latestDailyFormRef = useRef(dailyForm)
+  const latestWeeklyFormRef = useRef(weeklyForm)
+
+  useEffect(() => {
+    activeContextRef.current = { mode, date, weekStart }
+  }, [mode, date, weekStart])
+
+  useEffect(() => {
+    latestDailyFormRef.current = dailyForm
+  }, [dailyForm])
+
+  useEffect(() => {
+    latestWeeklyFormRef.current = weeklyForm
+  }, [weeklyForm])
 
   const currentDailyKey = dailyState.data
     ? `${dailyState.data.date}-${dailyState.data.updatedAt}`
@@ -92,6 +158,7 @@ export function ReviewPage() {
     setDailyForm(value)
     setDailySaved(value)
     setMessage(null)
+    setSaveError(null)
   }
 
   const currentWeeklyKey = weeklyState.data
@@ -107,12 +174,178 @@ export function ReviewPage() {
     setWeeklyForm(value)
     setWeeklySaved(value)
     setMessage(null)
+    setSaveError(null)
   }
 
   const dirty =
     mode === 'daily'
-      ? JSON.stringify(dailyForm) !== JSON.stringify(dailySaved)
-      : JSON.stringify(weeklyForm) !== JSON.stringify(weeklySaved)
+      ? !sameDaily(dailyForm, dailySaved)
+      : !sameWeekly(weeklyForm, weeklySaved)
+
+  const loading = mode === 'daily' ? dailyState.loading : weeklyState.loading
+  const error = mode === 'daily' ? dailyState.error : weeklyState.error
+  const reload = mode === 'daily' ? dailyState.reload : weeklyState.reload
+  const dataReady =
+    mode === 'daily' ? Boolean(dailyState.data) : Boolean(weeklyState.data)
+
+  const cancelPendingAutoSave = useCallback(() => {
+    if (autoSaveTimerRef.current !== null) {
+      clearTimeout(autoSaveTimerRef.current)
+      autoSaveTimerRef.current = null
+    }
+  }, [])
+
+  const persistDaily = useCallback(
+    async (
+      targetDate: string,
+      snapshot: ReviewInput,
+      isAuto: boolean,
+    ) => {
+      if (isAuto) setAutoSaving(true)
+      else setSaving(true)
+      setSaveError(null)
+      if (!isAuto) setMessage(null)
+      try {
+        const result = await api.saveReview(targetDate, snapshot)
+        // 若请求返回时用户已切走日期或视图，绝不污染当前表单
+        if (
+          activeContextRef.current.mode !== 'daily' ||
+          activeContextRef.current.date !== targetDate
+        ) {
+          return
+        }
+        const savedValue: ReviewInput = {
+          wentWell: result.wentWell,
+          obstacles: result.obstacles,
+          tomorrowImprovement: result.tomorrowImprovement,
+        }
+        setDailyVersion(`${result.date}-${result.updatedAt}`)
+        setDailySaved(savedValue)
+        // 仅当用户在保存期间未继续输入新字时同步回表单，防止回滚新打的字
+        if (sameDaily(latestDailyFormRef.current, snapshot)) {
+          setDailyForm(savedValue)
+        }
+        dailyState.setData(result)
+        setMessage(
+          isAuto
+            ? `已于 ${formatClockTime()} 自动保存。`
+            : '复盘已保存。',
+        )
+      } catch (reason) {
+        if (
+          activeContextRef.current.mode === 'daily' &&
+          activeContextRef.current.date === targetDate
+        ) {
+          setSaveError(
+            reason instanceof Error
+              ? reason.message
+              : isAuto
+                ? '自动保存失败，请点击保存重试。'
+                : '保存失败，请重试。',
+          )
+        }
+      } finally {
+        if (isAuto) setAutoSaving(false)
+        else setSaving(false)
+      }
+    },
+    [dailyState],
+  )
+
+  const persistWeekly = useCallback(
+    async (
+      targetWeekStart: string,
+      snapshot: WeeklyReviewInput,
+      isAuto: boolean,
+    ) => {
+      if (isAuto) setAutoSaving(true)
+      else setSaving(true)
+      setSaveError(null)
+      if (!isAuto) setMessage(null)
+      try {
+        const result = await api.saveWeeklyReview(targetWeekStart, snapshot)
+        if (
+          activeContextRef.current.mode !== 'weekly' ||
+          activeContextRef.current.weekStart !== targetWeekStart
+        ) {
+          return
+        }
+        const savedValue: WeeklyReviewInput = {
+          highlights: result.highlights,
+          blockers: result.blockers,
+          nextWeekFocus: result.nextWeekFocus,
+        }
+        setWeeklyVersion(`${result.weekStart}-${result.updatedAt}`)
+        setWeeklySaved(savedValue)
+        if (sameWeekly(latestWeeklyFormRef.current, snapshot)) {
+          setWeeklyForm(savedValue)
+        }
+        weeklyState.setData(result)
+        setMessage(
+          isAuto
+            ? `周复盘已于 ${formatClockTime()} 自动保存。`
+            : '周复盘已保存。',
+        )
+      } catch (reason) {
+        if (
+          activeContextRef.current.mode === 'weekly' &&
+          activeContextRef.current.weekStart === targetWeekStart
+        ) {
+          setSaveError(
+            reason instanceof Error
+              ? reason.message
+              : isAuto
+                ? '自动保存失败，请点击保存重试。'
+                : '保存失败，请重试。',
+          )
+        }
+      } finally {
+        if (isAuto) setAutoSaving(false)
+        else setSaving(false)
+      }
+    },
+    [weeklyState],
+  )
+
+  // 防抖自动保存：用户停笔 1200ms 且不在中文输入法组词态时自动静默保存
+  useEffect(() => {
+    cancelPendingAutoSave()
+    if (!dirty || loading || error || !dataReady || saving || autoSaving || composing) {
+      return
+    }
+    const targetMode = mode
+    const targetDate = date
+    const targetWeekStart = weekStart
+    const dailySnapshot = { ...dailyForm }
+    const weeklySnapshot = { ...weeklyForm }
+
+    autoSaveTimerRef.current = setTimeout(() => {
+      autoSaveTimerRef.current = null
+      if (targetMode === 'daily') {
+        void persistDaily(targetDate, dailySnapshot, true)
+      } else {
+        void persistWeekly(targetWeekStart, weeklySnapshot, true)
+      }
+    }, AUTO_SAVE_DELAY_MS)
+
+    return cancelPendingAutoSave
+  }, [
+    dirty,
+    loading,
+    error,
+    dataReady,
+    saving,
+    autoSaving,
+    composing,
+    mode,
+    date,
+    weekStart,
+    dailyForm,
+    weeklyForm,
+    persistDaily,
+    persistWeekly,
+    cancelPendingAutoSave,
+  ])
 
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) =>
@@ -138,6 +371,7 @@ export function ReviewPage() {
   function switchMode(nextMode: 'daily' | 'weekly') {
     if (nextMode === mode) return
     if (dirty && !window.confirm('复盘尚未保存，确定切换视图吗？')) return
+    cancelPendingAutoSave()
     const next = new URLSearchParams(params)
     if (nextMode === 'weekly') next.set('mode', 'weekly')
     else next.delete('mode')
@@ -147,7 +381,9 @@ export function ReviewPage() {
   }
 
   function changeDate(value: string) {
+    if (!value) return
     if (dirty && !window.confirm('复盘尚未保存，确定切换日期吗？')) return
+    cancelPendingAutoSave()
     const next = new URLSearchParams(params)
     if (value === todayInShanghai()) next.delete('date')
     else next.set('date', value)
@@ -156,59 +392,17 @@ export function ReviewPage() {
 
   async function submitDaily(event: FormEvent) {
     event.preventDefault()
-    setSaving(true)
-    setSaveError(null)
-    setMessage(null)
-    try {
-      const result = await api.saveReview(date, dailyForm)
-      const value = {
-        wentWell: result.wentWell,
-        obstacles: result.obstacles,
-        tomorrowImprovement: result.tomorrowImprovement,
-      }
-      setDailyVersion(`${result.date}-${result.updatedAt}`)
-      setDailyForm(value)
-      setDailySaved(value)
-      dailyState.setData(result)
-      setMessage('复盘已保存。')
-    } catch (reason) {
-      setSaveError(
-        reason instanceof Error ? reason.message : '保存失败，请重试。',
-      )
-    } finally {
-      setSaving(false)
-    }
+    cancelPendingAutoSave()
+    if (saving || autoSaving) return
+    await persistDaily(date, dailyForm, false)
   }
 
   async function submitWeekly(event: FormEvent) {
     event.preventDefault()
-    setSaving(true)
-    setSaveError(null)
-    setMessage(null)
-    try {
-      const result = await api.saveWeeklyReview(weekStart, weeklyForm)
-      const value = {
-        highlights: result.highlights,
-        blockers: result.blockers,
-        nextWeekFocus: result.nextWeekFocus,
-      }
-      setWeeklyVersion(`${result.weekStart}-${result.updatedAt}`)
-      setWeeklyForm(value)
-      setWeeklySaved(value)
-      weeklyState.setData(result)
-      setMessage('周复盘已保存。')
-    } catch (reason) {
-      setSaveError(
-        reason instanceof Error ? reason.message : '保存失败，请重试。',
-      )
-    } finally {
-      setSaving(false)
-    }
+    cancelPendingAutoSave()
+    if (saving || autoSaving) return
+    await persistWeekly(weekStart, weeklyForm, false)
   }
-
-  const loading = mode === 'daily' ? dailyState.loading : weeklyState.loading
-  const error = mode === 'daily' ? dailyState.error : weeklyState.error
-  const reload = mode === 'daily' ? dailyState.reload : weeklyState.reload
 
   const hasExistingText =
     mode === 'daily'
@@ -223,14 +417,29 @@ export function ReviewPage() {
             weeklyForm.nextWeekFocus?.trim(),
         )
 
+  const statusText = autoSaving
+    ? '正在自动保存…'
+    : saving
+      ? '正在保存…'
+      : dirty
+        ? '有未保存修改，停笔后自动保存…'
+        : (message ??
+          (mode === 'daily'
+            ? dailyState.data?.exists
+              ? '内容已与服务器同步。'
+              : '这一天还没有复盘。'
+            : weeklyState.data?.exists
+              ? '周复盘已与服务器同步。'
+              : '这一周还没有写周复盘。'))
+
   return (
     <>
       <PageHeader
         title={mode === 'daily' ? '写下今天，改进明天。' : '每周复盘，校准节奏。'}
         description={
           mode === 'daily'
-            ? '每个自然日一份复盘，可结合 AI 流式草稿反复补充和修改。'
-            : '按自然周聚合四象限完成分布与专注时长，看清一周真正推进了什么。'
+            ? '每个自然日一份复盘，支持停笔自动保存，也可结合 AI 流式草稿反复补充。'
+            : '按自然周聚合四象限完成分布与专注时长，支持停笔自动保存，看清一周真正推进了什么。'
         }
         action={
           <div className="segmented" role="tablist" aria-label="复盘周期">
@@ -335,7 +544,7 @@ export function ReviewPage() {
                 ),
               }))
             }
-            setMessage('已填入草稿，确认后点击保存即可同步。')
+            setMessage('已填入草稿，将自动保存同步。')
           }}
         />
       )}
@@ -354,35 +563,39 @@ export function ReviewPage() {
               label="做得好"
               value={dailyForm.wentWell ?? ''}
               onChange={(value) =>
-                setDailyForm({ ...dailyForm, wentWell: value })
+                setDailyForm((current) => ({ ...current, wentWell: value }))
               }
+              onCompositionChange={setComposing}
             />
             <ReviewField
               id="obstacles"
               label="问题或阻碍"
               value={dailyForm.obstacles ?? ''}
               onChange={(value) =>
-                setDailyForm({ ...dailyForm, obstacles: value })
+                setDailyForm((current) => ({ ...current, obstacles: value }))
               }
+              onCompositionChange={setComposing}
             />
             <ReviewField
               id="tomorrow"
               label="明日改进"
               value={dailyForm.tomorrowImprovement ?? ''}
               onChange={(value) =>
-                setDailyForm({ ...dailyForm, tomorrowImprovement: value })
+                setDailyForm((current) => ({
+                  ...current,
+                  tomorrowImprovement: value,
+                }))
               }
+              onCompositionChange={setComposing}
             />
             <div className="review-form__footer">
-              <span role="status">
-                {message ??
-                  (dirty
-                    ? '有未保存的修改。'
-                    : dailyState.data.exists
-                      ? '内容已与服务器同步。'
-                      : '这一天还没有复盘。')}
-              </span>
-              <Button type="submit" variant="primary" loading={saving}>
+              <span role="status">{statusText}</span>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={saving}
+                disabled={autoSaving}
+              >
                 保存复盘
               </Button>
             </div>
@@ -408,35 +621,39 @@ export function ReviewPage() {
               label="本周亮点"
               value={weeklyForm.highlights ?? ''}
               onChange={(value) =>
-                setWeeklyForm({ ...weeklyForm, highlights: value })
+                setWeeklyForm((current) => ({ ...current, highlights: value }))
               }
+              onCompositionChange={setComposing}
             />
             <ReviewField
               id="weekly-blockers"
               label="主要阻塞与消耗"
               value={weeklyForm.blockers ?? ''}
               onChange={(value) =>
-                setWeeklyForm({ ...weeklyForm, blockers: value })
+                setWeeklyForm((current) => ({ ...current, blockers: value }))
               }
+              onCompositionChange={setComposing}
             />
             <ReviewField
               id="weekly-next"
               label="下周核心聚焦"
               value={weeklyForm.nextWeekFocus ?? ''}
               onChange={(value) =>
-                setWeeklyForm({ ...weeklyForm, nextWeekFocus: value })
+                setWeeklyForm((current) => ({
+                  ...current,
+                  nextWeekFocus: value,
+                }))
               }
+              onCompositionChange={setComposing}
             />
             <div className="review-form__footer">
-              <span role="status">
-                {message ??
-                  (dirty
-                    ? '有未保存的修改。'
-                    : weeklyState.data.exists
-                      ? '周复盘已与服务器同步。'
-                      : '这一周还没有写周复盘。')}
-              </span>
-              <Button type="submit" variant="primary" loading={saving}>
+              <span role="status">{statusText}</span>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={saving}
+                disabled={autoSaving}
+              >
                 保存周复盘
               </Button>
             </div>
@@ -453,11 +670,13 @@ function ReviewField({
   label,
   value,
   onChange,
+  onCompositionChange,
 }: {
   id: string
   label: string
   value: string
   onChange: (value: string) => void
+  onCompositionChange: (composing: boolean) => void
 }) {
   return (
     <div className="field">
@@ -467,6 +686,8 @@ function ReviewField({
         name={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onCompositionStart={() => onCompositionChange(true)}
+        onCompositionEnd={() => onCompositionChange(false)}
       />
       <span className="field__helper" />
     </div>

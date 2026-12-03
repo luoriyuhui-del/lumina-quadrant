@@ -37,7 +37,8 @@ public class SameOriginWriteFilter extends OncePerRequestFilter {
       throws ServletException, IOException {
     if (!securityProperties.isCsrfOriginCheckEnabled()
         || SAFE_METHODS.contains(request.getMethod())
-        || BearerTokenAuthenticationFilter.extractBearerToken(request) != null) {
+        || BearerTokenAuthenticationFilter.extractBearerToken(request) != null
+        || isWeChatMiniProgramRequest(request)) {
       filterChain.doFilter(request, response);
       return;
     }
@@ -57,6 +58,19 @@ public class SameOriginWriteFilter extends OncePerRequestFilter {
     }
     String expected = buildRequestOrigin(request);
     return sourceOrigin.equalsIgnoreCase(expected);
+  }
+
+  /**
+   * 微信小程序 wx.request 不会发送 Origin，且由微信客户端强制注入
+   * https://servicewechat.com/<appId>/<ver>/page-frame.html 作为 Referer；普通浏览器因 Forbidden Header
+   * 规范无法伪造此 Referer，因此可安全放行。
+   */
+  private static boolean isWeChatMiniProgramRequest(HttpServletRequest request) {
+    String origin = request.getHeader(HttpHeaders.ORIGIN);
+    String referer = request.getHeader(HttpHeaders.REFERER);
+    return !StringUtils.hasText(origin)
+        && StringUtils.hasText(referer)
+        && referer.trim().toLowerCase().startsWith("https://servicewechat.com/");
   }
 
   private static String extractSourceOrigin(HttpServletRequest request) {

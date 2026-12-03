@@ -3,14 +3,22 @@
    与 Web 端深炭编辑部彻底解耦，专为单手触控与微信生态打造
    ============================================================ */
 
+/* #ifdef MP-WEIXIN */
+page {
+/* #endif */
+/* #ifndef MP-WEIXIN */
 page,
 :root {
+/* #endif */
   --bg-canvas: #f5f6fa;
   --bg-card: #ffffff;
   --bg-subtle: #eef1f7;
   --bg-elevated: #ffffff;
-  --border-hair: rgba(15, 23, 42, 0.06);
-  --border-strong: rgba(15, 23, 42, 0.12);
+  --border-hair: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.14);
+  --border-input: #cbd5e1;
+  --input-bg: #f8fafc;
+  --input-focus-ring: rgba(59, 111, 245, 0.16);
 
   --text-primary: #0f172a;
   --text-secondary: #475569;
@@ -69,8 +77,11 @@ page,
   --bg-card: #181d28;
   --bg-subtle: #222938;
   --bg-elevated: #1e2433;
-  --border-hair: rgba(241, 245, 249, 0.07);
-  --border-strong: rgba(241, 245, 249, 0.14);
+  --border-hair: rgba(241, 245, 249, 0.09);
+  --border-strong: rgba(241, 245, 249, 0.16);
+  --border-input: #334155;
+  --input-bg: #111622;
+  --input-focus-ring: rgba(96, 141, 255, 0.22);
 
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;

@@ -1,5 +1,6 @@
 <template>
-  <view v-if="ui.profileOpen" class="sheet-mask" @tap.self="ui.profileOpen = false">
+  <view v-if="ui.profileOpen" class="sheet-mask">
+    <view class="sheet-backdrop" @tap="ui.profileOpen = false" />
     <view class="sheet-panel">
       <view class="sheet-handle" />
       <view class="profile-head">

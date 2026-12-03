@@ -1,5 +1,6 @@
 <template>
-  <view v-if="ui.captureOpen" class="sheet-mask" @tap.self="close">
+  <view v-if="ui.captureOpen" class="sheet-mask">
+    <view class="sheet-backdrop" @tap="close" />
     <view class="sheet-panel">
       <view class="sheet-handle" />
       <view class="capture-head">
@@ -30,14 +31,20 @@
           v-model="quickTitle"
           class="sheet-textarea"
           placeholder="写下要做的事，支持先记一句再细化…"
+          placeholder-style="color: #94a3b8; font-size: 14.5px;"
           :maxlength="200"
-          auto-height
+          :fixed="true"
+          :cursor-spacing="24"
+          :disable-default-padding="true"
         />
         <input
           v-model="quickStep"
           class="sheet-input"
           placeholder="可选：2 分钟能开始的第一步（例如：先打开文档写三行）"
+          placeholder-style="color: #94a3b8; font-size: 13.5px;"
           :maxlength="200"
+          :cursor-spacing="20"
+          always-embed
         />
         <view class="quad-grid">
           <view
@@ -70,7 +77,11 @@
           v-model="aiText"
           class="sheet-textarea sheet-textarea--tall"
           placeholder="例如：明晚前要把项目文档发评审；这周抽空练两次背；顺便去取快递"
+          placeholder-style="color: #94a3b8; font-size: 14px;"
           :maxlength="1000"
+          :fixed="true"
+          :cursor-spacing="24"
+          :disable-default-padding="true"
         />
         <button
           class="pill-btn pill-btn--ai full-btn tap-scale"
@@ -329,25 +340,27 @@ async function confirmBatch() {
 
 .sheet-textarea {
   width: 100%;
-  min-height: 74px;
+  height: 88px;
   padding: 12px 14px;
-  border-radius: var(--radius-md);
-  background: var(--bg-subtle);
+  border-radius: 12px;
+  background: var(--input-bg);
+  border: 1.5px solid var(--border-input);
   color: var(--text-primary);
   font-size: 15px;
   line-height: 1.5;
 }
 
 .sheet-textarea--tall {
-  min-height: 92px;
+  height: 108px;
 }
 
 .sheet-input {
   width: 100%;
-  height: 44px;
+  height: 46px;
   padding: 0 14px;
-  border-radius: var(--radius-md);
-  background: var(--bg-subtle);
+  border-radius: 12px;
+  background: var(--input-bg);
+  border: 1.5px solid var(--border-input);
   color: var(--text-primary);
   font-size: 13.5px;
 }

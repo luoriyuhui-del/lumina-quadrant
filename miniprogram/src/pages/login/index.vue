@@ -17,49 +17,90 @@
         <view
           class="seg-tabs__item"
           :class="{ 'is-on': mode === 'login' }"
-          @tap="mode = 'login'"
+          @tap="switchMode('login')"
         >
           登录
         </view>
         <view
           class="seg-tabs__item"
           :class="{ 'is-on': mode === 'register' }"
-          @tap="mode = 'register'"
+          @tap="switchMode('register')"
         >
           注册新账号
         </view>
       </view>
 
       <view v-if="errorMsg" class="error-banner">
-        <text>{{ errorMsg }}</text>
+        <wd-icon name="tips" size="15px" color="#ef4444" />
+        <text class="error-banner__text">{{ errorMsg }}</text>
       </view>
 
       <view class="form-field">
         <text class="form-label">用户名</text>
-        <input
-          v-model="username"
-          class="form-input"
-          placeholder="请输入用户名（注册需 3-32 位字母数字）"
-        />
+        <view class="input-box" :class="{ 'is-focused': focusedField === 'username' }">
+          <wd-icon name="user" size="16px" :color="focusedField === 'username' ? '#3b6ff5' : '#94a3b8'" />
+          <input
+            v-model="username"
+            class="input-box__inner"
+            placeholder="请输入用户名（注册需 3-32 位字母数字）"
+            placeholder-style="color: #94a3b8; font-size: 14px;"
+            confirm-type="next"
+            @focus="focusedField = 'username'"
+            @blur="focusedField = ''"
+          />
+          <view v-if="username" class="input-box__action" @tap="username = ''">
+            <wd-icon name="close-circle-filled" size="16px" color="#94a3b8" />
+          </view>
+        </view>
       </view>
 
       <view v-if="mode === 'register'" class="form-field">
         <text class="form-label">显示昵称（可选）</text>
-        <input v-model="displayName" class="form-input" placeholder="默认与用户名一致" />
+        <view class="input-box" :class="{ 'is-focused': focusedField === 'displayName' }">
+          <wd-icon
+            name="edit-outline"
+            size="16px"
+            :color="focusedField === 'displayName' ? '#3b6ff5' : '#94a3b8'"
+          />
+          <input
+            v-model="displayName"
+            class="input-box__inner"
+            placeholder="默认与用户名一致"
+            placeholder-style="color: #94a3b8; font-size: 14px;"
+            confirm-type="next"
+            @focus="focusedField = 'displayName'"
+            @blur="focusedField = ''"
+          />
+        </view>
       </view>
 
       <view class="form-field">
         <text class="form-label">密码</text>
-        <input
-          v-model="password"
-          class="form-input"
-          password
-          :placeholder="mode === 'register' ? '至少 8 位密码' : '请输入密码'"
-        />
+        <view class="input-box" :class="{ 'is-focused': focusedField === 'password' }">
+          <wd-icon
+            name="lock-on"
+            size="16px"
+            :color="focusedField === 'password' ? '#3b6ff5' : '#94a3b8'"
+          />
+          <input
+            v-model="password"
+            class="input-box__inner"
+            :password="!showPassword"
+            :placeholder="mode === 'register' ? '请设置至少 8 位密码' : '请输入密码'"
+            placeholder-style="color: #94a3b8; font-size: 14px;"
+            confirm-type="done"
+            @focus="focusedField = 'password'"
+            @blur="focusedField = ''"
+            @confirm="handleSubmit"
+          />
+          <view class="input-box__toggle" @tap="showPassword = !showPassword">
+            <text>{{ showPassword ? '隐藏' : '显示' }}</text>
+          </view>
+        </view>
       </view>
 
       <button
-        class="pill-btn pill-btn--primary full-btn tap-scale"
+        class="pill-btn pill-btn--primary full-btn tap-scale submit-btn"
         :disabled="submitting"
         @tap="handleSubmit"
       >
@@ -69,7 +110,7 @@
 
     <view class="ai-card demo-card">
       <view class="demo-card__top">
-        <wd-icon name="star-on" size="16px" color="var(--ai-accent)" />
+        <wd-icon name="star-on" size="16px" color="#5b5ce6" />
         <text class="demo-card__title">免注册 · 零配置即刻体验</text>
       </view>
       <text class="demo-card__desc">
@@ -97,9 +138,16 @@ const mode = ref<'login' | 'register'>('login')
 const username = ref('')
 const displayName = ref('')
 const password = ref('')
+const showPassword = ref(false)
+const focusedField = ref<'' | 'username' | 'displayName' | 'password'>('')
 const errorMsg = ref('')
 const submitting = ref(false)
 const demoBusy = ref(false)
+
+function switchMode(next: 'login' | 'register') {
+  mode.value = next
+  errorMsg.value = ''
+}
 
 async function handleSubmit() {
   errorMsg.value = ''
@@ -151,7 +199,7 @@ async function handleDemo() {
 .login-shell {
   min-height: 100vh;
   background: var(--bg-canvas);
-  padding: 52px 20px 36px;
+  padding: calc(env(safe-area-inset-top) + 46px) 20px 36px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -169,6 +217,7 @@ async function handleDemo() {
   height: 44px;
   border-radius: 14px;
   background: var(--bg-card);
+  border: 1px solid var(--border-hair);
   box-shadow: var(--shadow-card);
   padding: 9px;
   display: grid;
@@ -206,18 +255,19 @@ async function handleDemo() {
 }
 
 .login-card {
-  padding: 18px;
+  padding: 20px 18px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 15px;
 }
 
 .seg-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  padding: 3px;
+  padding: 4px;
   border-radius: var(--radius-md);
   background: var(--bg-subtle);
+  border: 1px solid var(--border-hair);
 }
 
 .seg-tabs__item {
@@ -229,47 +279,94 @@ async function handleDemo() {
   font-size: 13.5px;
   font-weight: 600;
   color: var(--text-secondary);
-  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .seg-tabs__item.is-on {
   background: var(--bg-card);
   color: var(--text-primary);
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
 }
 
 .error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: var(--danger-soft);
+  border: 1px solid rgba(239, 68, 68, 0.28);
   color: var(--danger);
   font-size: 13px;
+  line-height: 1.45;
+}
+
+.error-banner__text {
+  flex: 1;
 }
 
 .form-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .form-label {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);
+  padding-left: 2px;
 }
 
-.form-input {
-  width: 100%;
-  height: 44px;
-  padding: 0 14px;
-  border-radius: var(--radius-md);
-  background: var(--bg-subtle);
-  color: var(--text-primary);
+.input-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 13px;
+  border-radius: 12px;
+  background: var(--input-bg);
+  border: 1.5px solid var(--border-input);
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.input-box.is-focused {
+  background: var(--bg-card);
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--input-focus-ring);
+}
+
+.input-box__inner {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  line-height: 42px;
   font-size: 14.5px;
+  color: var(--text-primary);
+  background: transparent;
+}
+
+.input-box__action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.input-box__toggle {
+  padding: 4px 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--brand);
+  flex-shrink: 0;
+}
+
+.submit-btn {
+  margin-top: 4px;
 }
 
 .demo-card {
-  padding: 16px 18px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -282,7 +379,7 @@ async function handleDemo() {
 }
 
 .demo-card__title {
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--ai-accent);
 }
@@ -295,6 +392,6 @@ async function handleDemo() {
 
 .full-btn {
   width: 100%;
-  min-height: 44px;
+  min-height: 46px;
 }
 </style>

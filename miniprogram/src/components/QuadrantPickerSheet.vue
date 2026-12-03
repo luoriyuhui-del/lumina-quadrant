@@ -1,5 +1,6 @@
 <template>
-  <view v-if="ui.quadrantPickerTask" class="sheet-mask" @tap.self="close">
+  <view v-if="ui.quadrantPickerTask" class="sheet-mask">
+    <view class="sheet-backdrop" @tap="close" />
     <view class="sheet-panel">
       <view class="sheet-handle" />
       <text class="picker-title">调整象限 · {{ ui.quadrantPickerTask.title }}</text>

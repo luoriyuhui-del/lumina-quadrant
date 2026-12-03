@@ -1,5 +1,6 @@
 <template>
-  <view v-if="ui.stuckTask" class="sheet-mask" @tap.self="close">
+  <view v-if="ui.stuckTask" class="sheet-mask">
+    <view class="sheet-backdrop" @tap="close" />
     <view class="sheet-panel">
       <view class="sheet-handle" />
       <view class="coach-head">

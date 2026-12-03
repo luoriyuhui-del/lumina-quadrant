@@ -100,6 +100,17 @@ class SecurityHardeningTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"owner\",\"password\":\"correct-password\"}"))
         .andExpect(status().isOk());
+
+    // 4. 微信小程序官方 Referer（无 Origin）放行
+    mockMvc
+        .perform(
+            post("/api/auth/login")
+                .header(
+                    HttpHeaders.REFERER,
+                    "https://servicewechat.com/wx83367cdef9c28a43/devtools/page-frame.html")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"owner\",\"password\":\"correct-password\"}"))
+        .andExpect(status().isOk());
   }
 
   @Test

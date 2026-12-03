@@ -93,8 +93,8 @@ services:
   frontend:
     image: lumina-quadrant-frontend:${LUMINA_IMAGE_TAG:-latest}
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: frontend/Dockerfile
     restart: unless-stopped
     depends_on:
       backend:

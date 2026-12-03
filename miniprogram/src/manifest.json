@@ -17,7 +17,7 @@
     "darkmode": true
   },
   "h5": {
-    "title": "Lumina Quadrant · 小程序预览",
+    "title": "Lumina Quadrant · 移动工作台",
     "router": {
       "mode": "hash"
     }

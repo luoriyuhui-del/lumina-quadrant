@@ -1,5 +1,5 @@
 <template>
-  <view class="page-shell" :class="{ 'theme-dark': ui.dark }">
+  <view class="page-shell" :class="{ 'theme-dark': ui.dark, 'theme-calm': ui.calmMode }">
     <TopNavBar :title="mode === 'daily' ? '每日复盘' : '每周复盘'" subtitle="AI Reflection">
       <template #right>
         <view class="seg-mini">
@@ -60,7 +60,7 @@
       </view>
 
       <!-- Soft Aurora AI 流式复盘卡片 -->
-      <view class="ai-card ai-panel">
+      <view class="ai-card ai-panel" :class="{ 'ai-conic-glow': streaming }">
         <view class="ai-panel__head">
           <view class="ai-panel__title">
             <wd-icon name="star-on" size="14px" color="var(--ai-accent)" />
@@ -160,13 +160,24 @@
         <text class="autosave-text">{{ autoSaveLabel }}</text>
       </view>
 
-      <button
-        class="pill-btn pill-btn--primary save-btn tap-scale"
-        :disabled="saving || autoSaving"
+      <MorphBtn
+        variant="primary"
+        :status="
+          saving
+            ? 'loading'
+            : autoSaveState === 'error'
+              ? 'error'
+              : autoSaveState === 'saved'
+                ? 'success'
+                : 'idle'
+        "
+        loading-label="正在保存…"
+        success-label="已保存"
+        :disabled="autoSaving"
         @tap="handleManualSave"
       >
-        {{ saving ? '正在保存…' : mode === 'daily' ? '立即保存今日复盘' : '立即保存本周复盘' }}
-      </button>
+        {{ mode === 'daily' ? '立即保存今日复盘' : '立即保存本周复盘' }}
+      </MorphBtn>
     </view>
 
     <CustomTabBar current="review" />
@@ -200,6 +211,7 @@ import { debounce, formatClockTime, throttle } from '@/utils/timing'
 import TopNavBar from '@/components/TopNavBar.vue'
 import CustomTabBar from '@/components/CustomTabBar.vue'
 import AppOverlays from '@/components/AppOverlays.vue'
+import MorphBtn from '@/components/MorphBtn.vue'
 
 const auth = useAuthStore()
 const ui = useUiStore()

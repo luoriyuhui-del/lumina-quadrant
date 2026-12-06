@@ -166,3 +166,66 @@ button::after {
     transition: none;
   }
 }
+
+/* ---------- Soft Aurora 锥形动态边框（AI 流式 / 专注运行中专属） ---------- */
+.ai-conic-glow {
+  position: relative;
+  border: 1.5px solid var(--ai-accent);
+  box-shadow:
+    0 0 0 1px rgba(99, 102, 241, 0.16),
+    0 10px 28px rgba(79, 70, 229, 0.14);
+  animation: mp-aurora-breathe 2.6s ease-in-out infinite;
+}
+
+/* #ifdef H5 */
+@property --mp-conic-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes mp-conic-spin {
+  to {
+    --mp-conic-angle: 360deg;
+  }
+}
+
+.ai-conic-glow {
+  border: 1.5px solid transparent;
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  background-image:
+    linear-gradient(var(--bg-card), var(--bg-card)),
+    conic-gradient(
+      from var(--mp-conic-angle),
+      rgba(99, 102, 241, 0.2) 0deg,
+      rgba(99, 102, 241, 0.2) 220deg,
+      #6366f1 295deg,
+      #38bdf8 340deg,
+      rgba(99, 102, 241, 0.2) 360deg
+    );
+  animation: mp-conic-spin 4.4s linear infinite;
+}
+/* #endif */
+
+@keyframes mp-aurora-breathe {
+  0%,
+  100% {
+    border-color: rgba(99, 102, 241, 0.55);
+    box-shadow: 0 8px 24px rgba(79, 70, 229, 0.14);
+  }
+  50% {
+    border-color: rgba(59, 130, 246, 0.85);
+    box-shadow: 0 10px 28px rgba(59, 130, 246, 0.24);
+  }
+}
+
+/* ---------- 一键静谧模式降级 ---------- */
+.theme-calm .ai-conic-glow {
+  animation: none !important;
+  box-shadow: none !important;
+}
+
+.theme-calm .tap-scale:active {
+  transform: none;
+}

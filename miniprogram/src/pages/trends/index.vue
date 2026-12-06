@@ -1,5 +1,5 @@
 <template>
-  <view class="page-shell" :class="{ 'theme-dark': ui.dark }">
+  <view class="page-shell" :class="{ 'theme-dark': ui.dark, 'theme-calm': ui.calmMode }">
     <TopNavBar title="效能洞察" subtitle="Trends Bento">
       <template #right>
         <view class="window-seg">

@@ -1,6 +1,6 @@
 <template>
   <view class="task-swipe-wrap">
-    <wd-swipe-action :disabled="isClosed">
+    <wd-swipe-action v-model="swipeStatus" :disabled="isClosed">
       <view
         class="task-card bento-card"
         :class="[`task-card--${task.quadrant}`, { 'is-closed': isClosed }]"
@@ -78,14 +78,23 @@
 
       <template #right>
         <view class="swipe-actions">
-          <view class="swipe-btn swipe-btn--quad" @tap="openMove">
-            <text>换象限</text>
+          <view class="swipe-btn swipe-btn--quad tap-scale" @tap="openMove">
+            <wd-icon name="view-module" size="16px" color="var(--q2)" />
+            <text class="swipe-btn__label">换象限</text>
           </view>
-          <view class="swipe-btn swipe-btn--postpone" @tap="runAction('postpone')">
-            <text>顺延</text>
+          <view
+            class="swipe-btn swipe-btn--postpone tap-scale"
+            @tap="handleSwipeAction('postpone')"
+          >
+            <wd-icon name="time" size="16px" color="var(--q3)" />
+            <text class="swipe-btn__label">顺延</text>
           </view>
-          <view class="swipe-btn swipe-btn--done" @tap="runAction('complete')">
-            <text>完成</text>
+          <view
+            class="swipe-btn swipe-btn--done tap-scale"
+            @tap="handleSwipeAction('complete')"
+          >
+            <wd-icon name="check" size="16px" color="var(--success)" />
+            <text class="swipe-btn__label">完成</text>
           </view>
         </view>
       </template>
@@ -111,6 +120,7 @@ const emit = defineEmits<{
 }>()
 
 const busy = ref(false)
+const swipeStatus = ref<'left' | 'close' | 'right'>('close')
 const isClosed = computed(
   () => props.task.status === 'COMPLETED' || props.task.status === 'CANCELLED',
 )
@@ -160,7 +170,13 @@ function toggleComplete() {
   }
 }
 
+function handleSwipeAction(action: 'complete' | 'postpone') {
+  swipeStatus.value = 'close'
+  void runAction(action)
+}
+
 function openMove() {
+  swipeStatus.value = 'close'
   emit('move', props.task)
 }
 </script>
@@ -170,6 +186,7 @@ function openMove() {
   margin-bottom: 10px;
   border-radius: var(--radius-card);
   overflow: hidden;
+  background: transparent;
 }
 
 .task-card {
@@ -344,27 +361,53 @@ function openMove() {
 
 .swipe-actions {
   display: flex;
+  align-items: stretch;
+  gap: 6px;
   height: 100%;
+  padding: 2px 2px 2px 8px;
+  background: var(--bg-canvas);
 }
 
 .swipe-btn {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 0 14px;
-  color: #ffffff;
-  font-size: 13px;
+  gap: 4px;
+  width: 58px;
+  border-radius: var(--radius-md);
+  font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    opacity 160ms ease;
+}
+
+.swipe-btn:active {
+  transform: scale(0.94);
+}
+
+.swipe-btn__label {
+  line-height: 1.1;
 }
 
 .swipe-btn--quad {
-  background: var(--ai-accent);
+  background: var(--q2-bg);
+  color: var(--q2);
+  border: 1px solid var(--q2-border);
 }
+
 .swipe-btn--postpone {
-  background: var(--warning);
+  background: var(--warning-soft);
+  color: var(--q3);
+  border: 1px solid var(--q3-border);
 }
+
 .swipe-btn--done {
-  background: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid rgba(16, 185, 129, 0.28);
 }
 </style>

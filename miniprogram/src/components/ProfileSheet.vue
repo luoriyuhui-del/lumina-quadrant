@@ -43,17 +43,32 @@
           <text class="action-row__right">{{ ui.dark ? '深海夜间' : '清透日间' }}</text>
         </view>
 
-        <view
-          v-if="auth.user?.demo"
-          class="action-row tap-scale"
-          @tap="handleResetDemo"
-        >
-          <text>重置 14 天演示数据</text>
-          <text class="action-row__right">{{ resetting ? '重置中…' : '立即恢复' }}</text>
+        <view class="action-row tap-scale" @tap="ui.toggleCalmMode">
+          <text>静谧模式</text>
+          <text class="action-row__right">
+            {{ ui.calmMode ? '已开启 · 减弱动效' : '已关闭 · 完整微交互' }}
+          </text>
         </view>
 
-        <view class="action-row action-row--danger tap-scale" @tap="handleLogout">
-          <text>退出登录</text>
+        <view class="profile-hold-row">
+          <HoldConfirmBtn
+            v-if="auth.user?.demo"
+            label="按住重置演示"
+            holding-label="继续按住…"
+            loading-label="正在重置…"
+            variant="soft"
+            :duration-ms="1200"
+            :loading="resetting"
+            @confirm="handleResetDemo"
+          />
+
+          <HoldConfirmBtn
+            label="按住退出登录"
+            holding-label="继续按住…"
+            variant="danger"
+            :duration-ms="1200"
+            @confirm="handleLogout"
+          />
         </view>
       </view>
     </view>
@@ -62,6 +77,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import HoldConfirmBtn from '@/components/HoldConfirmBtn.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 
@@ -178,6 +194,15 @@ async function handleLogout() {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.profile-hold-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 8px;
 }
 
 .action-row {

@@ -4,9 +4,11 @@ import { luminaApi } from '@/api/lumina'
 import type { AiStatus, Quadrant, Task } from '@/api/types'
 
 const THEME_KEY = 'lumina_mp_theme'
+const CALM_KEY = 'lumina_mp_calm'
 
 export const useUiStore = defineStore('ui', () => {
   const dark = ref(false)
+  const calmMode = ref(false)
   const captureOpen = ref(false)
   const captureDefaultQuadrant = ref<Quadrant>('Q2')
   const profileOpen = ref(false)
@@ -17,8 +19,19 @@ export const useUiStore = defineStore('ui', () => {
   function hydrate() {
     try {
       dark.value = uni.getStorageSync(THEME_KEY) === 'dark'
+      calmMode.value = uni.getStorageSync(CALM_KEY) === '1'
     } catch {
       dark.value = false
+      calmMode.value = false
+    }
+  }
+
+  function toggleCalmMode() {
+    calmMode.value = !calmMode.value
+    try {
+      uni.setStorageSync(CALM_KEY, calmMode.value ? '1' : '0')
+    } catch {
+      // ignore
     }
   }
 
@@ -66,6 +79,7 @@ export const useUiStore = defineStore('ui', () => {
 
   return {
     dark,
+    calmMode,
     captureOpen,
     captureDefaultQuadrant,
     profileOpen,
@@ -74,6 +88,7 @@ export const useUiStore = defineStore('ui', () => {
     aiStatus,
     hydrate,
     toggleDark,
+    toggleCalmMode,
     openCapture,
     closeCapture,
     openStuckCoach,

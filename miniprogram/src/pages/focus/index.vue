@@ -1,5 +1,5 @@
 <template>
-  <view class="focus-shell" :class="{ 'theme-dark': ui.dark }">
+  <view class="focus-shell" :class="{ 'theme-dark': ui.dark, 'theme-calm': ui.calmMode }">
     <view class="focus-top" :style="{ paddingTop: `${statusBarHeight}px` }">
       <view class="back-pill tap-scale" @tap="goBack">
         <wd-icon name="arrow-left" size="18px" color="var(--text-primary)" />
@@ -16,7 +16,7 @@
 
       <!-- 大圆环计时器 -->
       <view class="ring-wrap">
-        <view class="ring-outer" :style="ringStyle">
+        <view class="ring-outer" :class="{ 'ai-conic-glow': phase === 'running' }" :style="ringStyle">
           <view class="ring-inner">
             <text class="ring-mode">{{ modeLabel }}</text>
             <text class="ring-time num">{{ formattedTime }}</text>

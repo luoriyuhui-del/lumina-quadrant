@@ -13,6 +13,34 @@
     </TopNavBar>
 
     <view class="page-body">
+      <!-- 顶部横向快捷情景条（单行纤细 Bento 胶囊） -->
+      <HorizontalStrip>
+        <view class="quick-pill tap-scale" @tap="ui.openCapture('Q1')">
+          <view class="quick-pill__dot quick-pill__dot--q1" />
+          <text class="quick-pill__text">Q1 急办</text>
+        </view>
+        <view class="quick-pill tap-scale" @tap="ui.openCapture('Q2')">
+          <view class="quick-pill__dot quick-pill__dot--q2" />
+          <text class="quick-pill__text">Q2 重要</text>
+        </view>
+        <view class="quick-pill quick-pill--ai tap-scale" @tap="ui.openCapture('Q2')">
+          <wd-icon name="star-on" size="12px" color="var(--ai-accent)" />
+          <text class="quick-pill__text">AI 拆解</text>
+        </view>
+        <view
+          v-if="nextTask"
+          class="quick-pill tap-scale"
+          @tap="openFocus(nextTask)"
+        >
+          <wd-icon name="clock" size="12px" color="var(--brand)" />
+          <text class="quick-pill__text">旋钮专注</text>
+        </view>
+        <view class="quick-pill tap-scale" @tap="goReview">
+          <wd-icon name="edit-outline" size="12px" color="var(--text-secondary)" />
+          <text class="quick-pill__text">写复盘</text>
+        </view>
+      </HorizontalStrip>
+
       <!-- 顶部双联 Bento 概览卡 -->
       <view class="bento-pair">
         <view class="bento-card stat-tile">
@@ -138,6 +166,7 @@ import { useUiStore } from '@/stores/ui'
 import { formatCnDate, todayInShanghai } from '@/utils/dates'
 import TopNavBar from '@/components/TopNavBar.vue'
 import CustomTabBar from '@/components/CustomTabBar.vue'
+import HorizontalStrip from '@/components/HorizontalStrip.vue'
 import TaskCard from '@/components/TaskCard.vue'
 import AppOverlays from '@/components/AppOverlays.vue'
 
@@ -148,6 +177,10 @@ const skippedIds = ref<number[]>([])
 const weekFocusMinutes = ref(0)
 
 const todayLabel = computed(() => formatCnDate(todayInShanghai()))
+
+function goReview() {
+  uni.reLaunch({ url: '/pages/review/index' })
+}
 
 async function load() {
   const ok = await auth.ensureAuthenticated()
@@ -247,6 +280,50 @@ function openFocus(task: Task) {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   margin-bottom: 14px;
+}
+
+.quick-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-card);
+  border: 1px solid var(--border-hair);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035);
+  cursor: pointer;
+}
+
+.quick-pill__text {
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.quick-pill--ai {
+  background: var(--ai-surface);
+  border-color: var(--ai-border);
+  color: var(--ai-accent);
+}
+
+.quick-pill__dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 999px;
+}
+
+.quick-pill__dot--q1 {
+  background: var(--q1);
+}
+
+.quick-pill__dot--q2 {
+  background: var(--q2);
 }
 
 .stat-tile {

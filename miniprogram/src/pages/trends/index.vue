@@ -268,6 +268,28 @@ const activeHeatDays = computed(
   gap: 4px;
 }
 
+/* #ifdef H5 */
+.kpi-card {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease,
+    border-color 200ms ease;
+}
+
+.kpi-card:hover {
+  transform: translateY(-3px) scale(1.012);
+  border-color: var(--ai-border);
+  box-shadow: 0 12px 26px rgba(59, 111, 245, 0.12);
+}
+
+.theme-calm .kpi-card:hover {
+  transform: none;
+  box-shadow: var(--shadow-card);
+}
+/* #endif */
+
 .kpi-card__label {
   font-size: 12px;
   font-weight: 600;

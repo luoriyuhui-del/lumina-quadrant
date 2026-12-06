@@ -24,18 +24,27 @@
           <text>{{ coach.diagnosis }}</text>
         </view>
 
-        <text class="coach-subhead">挑一个最轻的「2 分钟第一步」写入任务</text>
-        <view class="step-list">
-          <view
-            v-for="(step, idx) in coach.microSteps"
-            :key="idx"
-            class="step-item tap-scale"
-            @tap="applyStep(step)"
-          >
-            <text class="step-item__text">▸ {{ step }}</text>
-            <text class="step-item__cta">设为第一步</text>
-          </view>
-        </view>
+        <ExpandableStack
+          title="挑一个「2 分钟第一步」写入任务"
+          :count="coach.microSteps.length"
+          :default-expanded="false"
+        >
+          <template #default="{ expanded }">
+            <view class="step-list">
+              <view
+                v-for="(step, idx) in coach.microSteps"
+                :key="idx"
+                class="step-item tap-scale"
+                :class="{ 'step-item--folded': !expanded && idx > 0 }"
+                :style="{ zIndex: coach.microSteps.length - idx }"
+                @tap="applyStep(step)"
+              >
+                <text class="step-item__text">▸ {{ step }}</text>
+                <text class="step-item__cta">设为第一步</text>
+              </view>
+            </view>
+          </template>
+        </ExpandableStack>
 
         <button
           v-if="coach.suggestedSubtasks.length > 0"
@@ -64,6 +73,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { luminaApi } from '@/api/lumina'
+import ExpandableStack from '@/components/ExpandableStack.vue'
 import type { StrategicAction, UnstuckResponse } from '@/api/types'
 import { useTaskStore } from '@/stores/tasks'
 import { useUiStore } from '@/stores/ui'
@@ -259,14 +269,26 @@ async function applyStrategy() {
 }
 
 .step-item {
+  position: relative;
   padding: 11px 12px;
   border-radius: var(--radius-md);
   background: var(--bg-subtle);
+  border: 1px solid var(--border-hair);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
   cursor: pointer;
+  transition:
+    margin-top 220ms ease,
+    transform 220ms ease,
+    opacity 180ms ease;
+}
+
+.step-item--folded {
+  margin-top: -36px;
+  transform: scale(0.95);
+  opacity: 0.72;
 }
 
 .step-item__text {

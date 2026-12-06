@@ -14,9 +14,21 @@
         <text>▸ {{ task.firstStep }}</text>
       </view>
 
-      <!-- 大圆环计时器 -->
+      <!-- 大圆环计时器 / 待机旋钮调时 -->
       <view class="ring-wrap">
-        <view class="ring-outer" :class="{ 'ai-conic-glow': phase === 'running' }" :style="ringStyle">
+        <RotaryDial
+          v-if="phase === 'idle'"
+          :model-value="dialMinutes"
+          :min="2"
+          :max="90"
+          @update:model-value="setCustomMinutes"
+        />
+        <view
+          v-else
+          class="ring-outer"
+          :class="{ 'ai-conic-glow': phase === 'running' }"
+          :style="ringStyle"
+        >
           <view class="ring-inner">
             <text class="ring-mode">{{ modeLabel }}</text>
             <text class="ring-time num">{{ formattedTime }}</text>
@@ -48,7 +60,7 @@
           class="pill-btn pill-btn--primary big-btn tap-scale"
           @tap="startTimer"
         >
-          开始 {{ selectedPreset.minutes }} 分钟专注
+          开始 {{ dialMinutes }} 分钟专注
         </button>
 
         <template v-else-if="phase === 'running' || phase === 'paused'">
@@ -91,6 +103,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { luminaApi } from '@/api/lumina'
+import RotaryDial from '@/components/RotaryDial.vue'
 import { useTaskStore } from '@/stores/tasks'
 import { useUiStore } from '@/stores/ui'
 
@@ -125,6 +138,7 @@ const task = computed(() => taskStore.focusTask)
 const statusBarHeight = ref(16)
 
 const selectedPreset = ref<Preset>(presets[0])
+const dialMinutes = ref(presets[0].minutes)
 const totalSeconds = ref(presets[0].minutes * 60)
 const remainingSeconds = ref(presets[0].minutes * 60)
 const phase = ref<'idle' | 'running' | 'paused' | 'done'>('idle')
@@ -296,8 +310,19 @@ function startTicking() {
 
 function selectPreset(p: Preset) {
   selectedPreset.value = p
+  dialMinutes.value = p.minutes
   totalSeconds.value = p.minutes * 60
   remainingSeconds.value = p.minutes * 60
+}
+
+function setCustomMinutes(minutes: number) {
+  const clean = Math.max(2, Math.min(90, Math.round(minutes)))
+  dialMinutes.value = clean
+  totalSeconds.value = clean * 60
+  remainingSeconds.value = clean * 60
+  if (clean <= 5) selectedPreset.value = presets[0]
+  else if (clean >= 40) selectedPreset.value = presets[2]
+  else selectedPreset.value = presets[1]
 }
 
 function startTimer() {

@@ -22,6 +22,7 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import { luminaApi } from '@/api/lumina'
 import type { Quadrant } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
@@ -32,18 +33,21 @@ const emit = defineEmits<{
 }>()
 
 const ui = useUiStore()
+const busy = ref(false)
 
 function close() {
   ui.closeQuadrantPicker()
 }
 
 async function pick(quadrant: Quadrant) {
+  if (busy.value) return
   const task = ui.quadrantPickerTask
   if (!task) return
   if (task.quadrant === quadrant) {
     close()
     return
   }
+  busy.value = true
   try {
     await luminaApi.updateTask(task.id, QUADRANT_FLAGS[quadrant])
     uni.showToast({ title: `已移入 ${quadrant}`, icon: 'none' })
@@ -51,6 +55,8 @@ async function pick(quadrant: Quadrant) {
     close()
   } catch (err) {
     uni.showToast({ title: err instanceof Error ? err.message : '移动失败', icon: 'none' })
+  } finally {
+    busy.value = false
   }
 }
 </script>

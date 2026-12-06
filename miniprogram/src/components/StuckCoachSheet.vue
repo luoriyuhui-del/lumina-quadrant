@@ -90,22 +90,33 @@ const strategyLabel = computed(() =>
   coach.value ? labels[coach.value.strategicAction] : '立即行动',
 )
 
+let coachSeq = 0
+
 watch(
   () => ui.stuckTask,
   async (task) => {
+    const seq = ++coachSeq
     coach.value = null
-    if (!task) return
+    if (!task) {
+      loading.value = false
+      return
+    }
     loading.value = true
     try {
-      coach.value = await luminaApi.aiUnstuck(task.id)
+      const result = await luminaApi.aiUnstuck(task.id)
+      if (seq !== coachSeq || ui.stuckTask?.id !== task.id) return
+      coach.value = result
     } catch (err) {
+      if (seq !== coachSeq) return
       uni.showToast({
         title: err instanceof Error ? err.message : 'AI 拆解暂时不可用',
         icon: 'none',
       })
       ui.closeStuckCoach()
     } finally {
-      loading.value = false
+      if (seq === coachSeq) {
+        loading.value = false
+      }
     }
   },
 )

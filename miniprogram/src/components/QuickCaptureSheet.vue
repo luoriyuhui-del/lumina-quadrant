@@ -197,6 +197,7 @@ function cycleQuadrant(item: EditableDraft) {
 }
 
 async function submitQuick() {
+  if (busy.value) return
   const title = quickTitle.value.trim()
   if (!title) {
     uni.showToast({ title: '先写点什么吧', icon: 'none' })
@@ -224,6 +225,7 @@ async function submitQuick() {
 }
 
 async function runAiParse() {
+  if (busy.value) return
   const text = aiText.value.trim()
   if (!text) {
     uni.showToast({ title: '请先输入想拆解的内容', icon: 'none' })
@@ -246,6 +248,7 @@ async function runAiParse() {
 }
 
 async function confirmBatch() {
+  if (savingBatch.value) return
   const picked = drafts.value.filter((item) => item.checked && item.title.trim())
   if (picked.length === 0) {
     uni.showToast({ title: '请至少勾选一项任务', icon: 'none' })

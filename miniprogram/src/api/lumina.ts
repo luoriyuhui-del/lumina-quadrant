@@ -1,4 +1,4 @@
-import { request } from './http'
+import { AI_REQUEST_TIMEOUT_MS, request } from './http'
 import { streamReviewSse, type StreamCallbacks } from './stream'
 import type {
   AiStatus,
@@ -92,11 +92,13 @@ export const luminaApi = {
     request<CaptureParseResponse>('/api/ai/capture-parse', {
       method: 'POST',
       data: { input },
+      timeout: AI_REQUEST_TIMEOUT_MS,
     }),
   aiUnstuck: (taskId: number, userNote?: string) =>
     request<UnstuckResponse>(`/api/ai/tasks/${taskId}/unstuck`, {
       method: 'POST',
       data: { userNote: userNote ?? null },
+      timeout: AI_REQUEST_TIMEOUT_MS,
     }),
   streamDailyReview: (date: string, callbacks: StreamCallbacks) =>
     streamReviewSse('/api/ai/reviews/daily/stream', date, callbacks),

@@ -128,25 +128,43 @@ const days = ref<7 | 30 | 90>(7)
 const trendData = ref<Trends | null>(null)
 const heatData = ref<Trends | null>(null)
 
-async function load() {
+let loadSeq = 0
+
+async function load(refreshHeat = true) {
   const ok = await auth.ensureAuthenticated()
   if (!ok) return
-  const [tr, ht] = await Promise.all([
-    luminaApi.trends(days.value),
-    luminaApi.trends(180),
-  ])
-  trendData.value = tr
-  heatData.value = ht
+  const seq = ++loadSeq
+  try {
+    if (refreshHeat || !heatData.value) {
+      const [tr, ht] = await Promise.all([
+        luminaApi.trends(days.value),
+        luminaApi.trends(180),
+      ])
+      if (seq !== loadSeq) return
+      trendData.value = tr
+      heatData.value = ht
+    } else {
+      const tr = await luminaApi.trends(days.value)
+      if (seq !== loadSeq) return
+      trendData.value = tr
+    }
+  } catch (err) {
+    if (seq !== loadSeq) return
+    uni.showToast({
+      title: err instanceof Error ? err.message : '趋势数据加载失败',
+      icon: 'none',
+    })
+  }
 }
 
 onShow(() => {
-  void load()
+  void load(true)
 })
 
 function changeWindow(w: 7 | 30 | 90) {
   if (days.value === w) return
   days.value = w
-  void load()
+  void load(false)
 }
 
 const items = computed(() => trendData.value?.items ?? [])

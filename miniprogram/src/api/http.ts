@@ -41,11 +41,15 @@ export function setToken(token: string) {
   }
 }
 
+export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000
+export const AI_REQUEST_TIMEOUT_MS = 60_000
+
 export function request<T>(
   path: string,
   options: {
     method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
     data?: Record<string, unknown> | unknown[]
+    timeout?: number
   } = {},
 ): Promise<T> {
   const token = getToken()
@@ -63,6 +67,7 @@ export function request<T>(
       method: (options.method ?? 'GET') as 'GET' | 'POST' | 'PUT' | 'DELETE',
       header: headers,
       data: options.data as Record<string, unknown> | undefined,
+      timeout: options.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS,
       success: (res) => {
         if (res.statusCode === 401 && !path.includes('/auth/login') && !path.includes('/auth/register') && !path.includes('/auth/demo')) {
           setToken('')
@@ -85,7 +90,12 @@ export function request<T>(
           ),
         )
       },
-      fail: () => {
+      fail: (err) => {
+        const msg = typeof err?.errMsg === 'string' ? err.errMsg.toLowerCase() : ''
+        if (msg.includes('timeout')) {
+          reject(new ApiError(408, 'REQUEST_TIMEOUT', '请求超时，请检查网络后重试'))
+          return
+        }
         reject(new ApiError(0, 'NETWORK_ERROR', '无法连接服务器，请检查网络'))
       },
     })

@@ -34,7 +34,7 @@ function format(seconds: number) {
 
 /** 用截止时间反算剩余秒数：后台标签被冻结时也能算准。 */
 function remainingOf(endAt: number) {
-  return Math.max(0, Math.round((endAt - Date.now()) / 1000))
+  return Math.max(0, Math.ceil((endAt - Date.now()) / 1000))
 }
 
 function restore(pinnedTaskId: number | null): FocusClock {
@@ -107,17 +107,29 @@ export function FocusTimer({
 
   useEffect(() => {
     if (clock.phase !== 'running' || !clock.endAt) return
-    const timer = window.setInterval(() => {
+    const sync = () => {
       setClock((current) => {
         if (current.phase !== 'running' || !current.endAt) return current
         const remaining = remainingOf(current.endAt)
         if (remaining <= 0) {
           return { ...current, remaining: 0, endAt: null, phase: 'ask' }
         }
-        return { ...current, remaining }
+        return remaining === current.remaining
+          ? current
+          : { ...current, remaining }
       })
-    }, 500)
-    return () => window.clearInterval(timer)
+    }
+    const timer = window.setInterval(sync, 250)
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') sync()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('focus', sync)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('focus', sync)
+    }
   }, [clock.phase, clock.endAt])
 
   useEffect(() => {
@@ -171,7 +183,16 @@ export function FocusTimer({
   }
 
   function pause() {
-    setClock((current) => ({ ...current, endAt: null, phase: 'paused' }))
+    setClock((current) => {
+      const remaining =
+        current.phase === 'running' && current.endAt
+          ? remainingOf(current.endAt)
+          : current.remaining
+      if (remaining <= 0) {
+        return { ...current, remaining: 0, endAt: null, phase: 'ask' }
+      }
+      return { ...current, remaining, endAt: null, phase: 'paused' }
+    })
   }
 
   function resume() {
@@ -192,7 +213,11 @@ export function FocusTimer({
     setBusy(true)
     setError(null)
     try {
-      const elapsed = Math.max(0, clock.total - clock.remaining)
+      const liveRemaining =
+        clock.phase === 'running' && clock.endAt
+          ? remainingOf(clock.endAt)
+          : clock.remaining
+      const elapsed = Math.max(0, clock.total - liveRemaining)
       if (clock.phase !== 'idle' && elapsed >= 30) {
         persistSession(elapsed, true)
       }

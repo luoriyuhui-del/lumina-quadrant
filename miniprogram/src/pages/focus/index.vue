@@ -89,6 +89,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
 import { luminaApi } from '@/api/lumina'
 import { useTaskStore } from '@/stores/tasks'
 import { useUiStore } from '@/stores/ui'
@@ -98,6 +99,19 @@ interface Preset {
   minutes: number
   label: string
 }
+
+interface PersistedFocusClock {
+  taskId: number | null
+  mode: Preset['mode']
+  totalSeconds: number
+  remainingSeconds: number
+  endAtMs: number | null
+  phase: 'running' | 'paused'
+  savedAt: number
+}
+
+const FOCUS_STORAGE_KEY = 'lumina_mp_focus_clock_v1'
+const MAX_RESTORE_AGE_MS = 6 * 60 * 60 * 1000
 
 const presets: Preset[] = [
   { mode: 'warmup', minutes: 2, label: '低阻力起步' },
@@ -116,7 +130,88 @@ const remainingSeconds = ref(presets[0].minutes * 60)
 const phase = ref<'idle' | 'running' | 'paused' | 'done'>('idle')
 const finishing = ref(false)
 let timerHandle: ReturnType<typeof setInterval> | null = null
+let endAtMs: number | null = null
 let sessionLogged = false
+
+/** 按绝对截止时间反算剩余秒数，彻底免疫浏览器最小化/后台切页导致的定时器冻结与漂移 */
+function remainingOf(deadlineMs: number): number {
+  return Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000))
+}
+
+function persistClock() {
+  if (phase.value !== 'running' && phase.value !== 'paused') {
+    clearPersistedClock()
+    return
+  }
+  const payload: PersistedFocusClock = {
+    taskId: task.value?.id ?? null,
+    mode: selectedPreset.value.mode,
+    totalSeconds: totalSeconds.value,
+    remainingSeconds: remainingSeconds.value,
+    endAtMs,
+    phase: phase.value,
+    savedAt: Date.now(),
+  }
+  try {
+    uni.setStorageSync(FOCUS_STORAGE_KEY, JSON.stringify(payload))
+  } catch {
+    // 静默兜底
+  }
+}
+
+function clearPersistedClock() {
+  try {
+    uni.removeStorageSync(FOCUS_STORAGE_KEY)
+  } catch {
+    // 静默兜底
+  }
+}
+
+function restorePersistedClock() {
+  try {
+    const raw = uni.getStorageSync(FOCUS_STORAGE_KEY)
+    if (!raw || typeof raw !== 'string') return
+    const saved = JSON.parse(raw) as Partial<PersistedFocusClock>
+    if (
+      !saved ||
+      typeof saved.savedAt !== 'number' ||
+      Date.now() - saved.savedAt > MAX_RESTORE_AGE_MS
+    ) {
+      clearPersistedClock()
+      return
+    }
+    const currentTaskId = task.value?.id ?? null
+    if (saved.taskId !== currentTaskId) return
+
+    const matchedPreset = presets.find((p) => p.mode === saved.mode) ?? presets[0]
+    selectedPreset.value = matchedPreset
+    totalSeconds.value =
+      typeof saved.totalSeconds === 'number' && saved.totalSeconds > 0
+        ? saved.totalSeconds
+        : matchedPreset.minutes * 60
+
+    if (saved.phase === 'running' && typeof saved.endAtMs === 'number') {
+      endAtMs = saved.endAtMs
+      phase.value = 'running'
+      startTicking()
+    } else if (saved.phase === 'paused' && typeof saved.remainingSeconds === 'number') {
+      endAtMs = null
+      remainingSeconds.value = Math.max(0, Math.min(totalSeconds.value, saved.remainingSeconds))
+      phase.value = 'paused'
+    }
+  } catch {
+    clearPersistedClock()
+  }
+}
+
+function handleVisibilityChange() {
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+  syncRemaining()
+}
+
+function handleWindowFocus() {
+  syncRemaining()
+}
 
 onMounted(() => {
   try {
@@ -125,10 +220,29 @@ onMounted(() => {
   } catch {
     statusBarHeight.value = 16
   }
+
+  restorePersistedClock()
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('focus', handleWindowFocus)
+  }
+})
+
+onShow(() => {
+  syncRemaining()
 })
 
 onUnmounted(() => {
   clearTimer()
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('focus', handleWindowFocus)
+  }
 })
 
 const modeLabel = computed(() => selectedPreset.value.label)
@@ -156,6 +270,30 @@ function clearTimer() {
   }
 }
 
+function syncRemaining() {
+  if (phase.value !== 'running' || endAtMs === null) return
+  const next = remainingOf(endAtMs)
+  if (next <= 0) {
+    remainingSeconds.value = 0
+    endAtMs = null
+    clearTimer()
+    phase.value = 'done'
+    clearPersistedClock()
+    void logSession(totalSeconds.value, true)
+    return
+  }
+  remainingSeconds.value = next
+}
+
+function startTicking() {
+  clearTimer()
+  syncRemaining()
+  if (phase.value !== 'running') return
+  timerHandle = setInterval(() => {
+    syncRemaining()
+  }, 250)
+}
+
 function selectPreset(p: Preset) {
   selectedPreset.value = p
   totalSeconds.value = p.minutes * 60
@@ -164,38 +302,33 @@ function selectPreset(p: Preset) {
 
 function startTimer() {
   sessionLogged = false
+  remainingSeconds.value = totalSeconds.value
+  endAtMs = Date.now() + totalSeconds.value * 1000
   phase.value = 'running'
-  clearTimer()
-  timerHandle = setInterval(() => {
-    if (remainingSeconds.value <= 1) {
-      remainingSeconds.value = 0
-      clearTimer()
-      phase.value = 'done'
-      void logSession(totalSeconds.value, true)
-      return
-    }
-    remainingSeconds.value -= 1
-  }, 1000)
+  persistClock()
+  startTicking()
 }
 
 function pauseTimer() {
+  syncRemaining()
+  if (phase.value !== 'running') return
   clearTimer()
+  endAtMs = null
   phase.value = 'paused'
+  persistClock()
 }
 
 function resumeTimer() {
+  if (remainingSeconds.value <= 0) {
+    phase.value = 'done'
+    clearPersistedClock()
+    void logSession(totalSeconds.value, true)
+    return
+  }
+  endAtMs = Date.now() + remainingSeconds.value * 1000
   phase.value = 'running'
-  clearTimer()
-  timerHandle = setInterval(() => {
-    if (remainingSeconds.value <= 1) {
-      remainingSeconds.value = 0
-      clearTimer()
-      phase.value = 'done'
-      void logSession(totalSeconds.value, true)
-      return
-    }
-    remainingSeconds.value -= 1
-  }, 1000)
+  persistClock()
+  startTicking()
 }
 
 function startNextFocus() {
@@ -221,8 +354,11 @@ async function logSession(actualSeconds: number, completed: boolean) {
 
 async function completeTask() {
   if (finishing.value) return
+  syncRemaining()
   finishing.value = true
   clearTimer()
+  endAtMs = null
+  clearPersistedClock()
   const elapsed = Math.max(0, totalSeconds.value - remainingSeconds.value)
   if (elapsed >= 30) {
     await logSession(elapsed, true)
@@ -242,6 +378,8 @@ async function completeTask() {
 
 function goBack() {
   clearTimer()
+  endAtMs = null
+  clearPersistedClock()
   const pages = getCurrentPages()
   if (pages.length > 1) {
     uni.navigateBack()

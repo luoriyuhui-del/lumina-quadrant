@@ -9,6 +9,7 @@ import type {
   Quadrant,
 } from '../api/types'
 import { Button } from './Button'
+import { MorphButton } from './MorphButton'
 
 const quadrantFlags: Record<Quadrant, { important: boolean; urgent: boolean }> =
   {
@@ -97,7 +98,7 @@ export function AiCapturePreview({
 
   return (
     <section
-      className="ai-marginalia"
+      className="ai-marginalia conic-glow conic-glow--ai"
       aria-label="AI 任务拆解预览"
       aria-busy={saving}
     >
@@ -196,10 +197,15 @@ export function AiCapturePreview({
           <X size={13} aria-hidden="true" />
           放弃草稿
         </Button>
-        <Button variant="primary" loading={saving} onClick={confirmBatch}>
+        <MorphButton
+          variant="primary"
+          status={saving ? 'loading' : error ? 'error' : 'idle'}
+          loadingLabel="正在入格…"
+          onClick={confirmBatch}
+        >
           <Check size={14} aria-hidden="true" />
           确认入格（{selected.length} 项）
-        </Button>
+        </MorphButton>
       </div>
     </section>
   )

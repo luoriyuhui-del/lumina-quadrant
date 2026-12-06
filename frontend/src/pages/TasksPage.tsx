@@ -13,7 +13,13 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
-import { Funnel, Keyboard, Plus } from '@phosphor-icons/react'
+import {
+  Funnel,
+  Keyboard,
+  ListBullets,
+  Plus,
+  SquaresFour,
+} from '@phosphor-icons/react'
 import { useSearchParams } from 'react-router-dom'
 import { readFocus } from '../app/focusSession'
 import { todayInShanghai } from '../app/dates'
@@ -24,11 +30,11 @@ import { Button } from '../components/Button'
 import { PageHeader } from '../components/PageHeader'
 import { ErrorState, LoadingState } from '../components/AsyncState'
 import { TaskDialog } from '../components/TaskDialog'
-import { ConfirmDialog } from '../components/ConfirmDialog'
 import { QuadrantColumn } from '../components/QuadrantColumn'
 import { CaptureBar } from '../components/CaptureBar'
 import { ShortcutHelp } from '../components/ShortcutHelp'
 import { FocusTimer } from '../components/FocusTimer'
+import { TaskItem } from '../components/TaskItem'
 
 const statusRank: Record<TaskStatus, number> = {
   IN_PROGRESS: 0,
@@ -77,6 +83,16 @@ const quadrantFlags: Record<Quadrant, { important: boolean; urgent: boolean }> =
     Q4: { important: false, urgent: false },
   }
 
+const TASKS_VIEW_KEY = 'lumina-tasks-view'
+
+function readTasksView(): 'grid' | 'list' {
+  try {
+    return localStorage.getItem(TASKS_VIEW_KEY) === 'list' ? 'list' : 'grid'
+  } catch {
+    return 'grid'
+  }
+}
+
 export function TasksPage() {
   const [params, setParams] = useSearchParams()
   const status = (params.get('status') ?? '') as TaskStatus | ''
@@ -116,14 +132,12 @@ export function TasksPage() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [creatingQuadrant, setCreatingQuadrant] = useState<Quadrant>('Q2')
   const [selected, setSelected] = useState<Task | null>(null)
-  const [deleting, setDeleting] = useState<Task | null>(null)
-  const [deleteBusy, setDeleteBusy] = useState(false)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [moveError, setMoveError] = useState<string | null>(null)
   const [activeTask, setActiveTask] = useState<Task | null>(null)
   const [moving, setMoving] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [focused, setFocused] = useState<Quadrant | null>(null)
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>(readTasksView)
   // 页面被系统回收后重新加载：把没走完的专注会话接回来（只在挂载时读一次）
   const [restored] = useState(() => readFocus())
   const [timerOpen, setTimerOpen] = useState(() =>
@@ -161,6 +175,20 @@ export function TasksPage() {
       if (event.key === 'f' || event.key === 'F') {
         event.preventDefault()
         setFocused((current) => (current ? null : 'Q2'))
+        return
+      }
+      if (event.key === 'v' || event.key === 'V') {
+        if (focused) return
+        event.preventDefault()
+        setViewMode((current) => {
+          const next = current === 'grid' ? 'list' : 'grid'
+          try {
+            localStorage.setItem(TASKS_VIEW_KEY, next)
+          } catch {
+            /* ignore */
+          }
+          return next
+        })
         return
       }
       if (event.key === '?') {
@@ -306,20 +334,12 @@ export function TasksPage() {
       setMoving(false)
     }
   }
-  async function confirmDelete() {
-    if (!deleting) return
-    setDeleteBusy(true)
-    setDeleteError(null)
+  function switchView(next: 'grid' | 'list') {
+    setViewMode(next)
     try {
-      await api.deleteTask(deleting.id)
-      setDeleting(null)
-      reload()
-    } catch (reason) {
-      setDeleteError(
-        reason instanceof Error ? reason.message : '删除失败，请重试。',
-      )
-    } finally {
-      setDeleteBusy(false)
+      localStorage.setItem(TASKS_VIEW_KEY, next)
+    } catch {
+      /* ignore */
     }
   }
 
@@ -349,7 +369,6 @@ export function TasksPage() {
         onCreate={create}
         onChanged={reload}
         onEdit={edit}
-        onDelete={setDeleting}
         onMove={moveTask}
         onStartFocus={startFocusOn}
         onFocus={focused ? undefined : setFocused}
@@ -393,6 +412,39 @@ export function TasksPage() {
         description="先记一笔，再决定它落在哪个格子。"
         action={
           <>
+            {!focused && (
+              <div
+                className={`view-switch view-switch--${viewMode}`}
+                role="group"
+                aria-label="切换任务视图"
+              >
+                <span className="view-switch__thumb" aria-hidden="true" />
+                <button
+                  type="button"
+                  className={`view-switch__btn${viewMode === 'grid' ? ' is-active' : ''}`}
+                  aria-pressed={viewMode === 'grid'}
+                  onClick={() => switchView('grid')}
+                  title="四象限网格视图（快捷键 V）"
+                >
+                  <span className="view-switch__label">
+                    <SquaresFour size={14} aria-hidden="true" />
+                    <span>网格</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`view-switch__btn${viewMode === 'list' ? ' is-active' : ''}`}
+                  aria-pressed={viewMode === 'list'}
+                  onClick={() => switchView('list')}
+                  title="优先级列表视图（快捷键 V）"
+                >
+                  <span className="view-switch__label">
+                    <ListBullets size={14} aria-hidden="true" />
+                    <span>列表</span>
+                  </span>
+                </button>
+              </div>
+            )}
             <Button
               variant="text"
               className="header-shortcut"
@@ -473,9 +525,9 @@ export function TasksPage() {
           )}
         </div>
       </form>
-      {(deleteError || moveError) && (
+      {moveError && (
         <p className="form-error" role="alert">
-          {deleteError ?? moveError}
+          {moveError}
         </p>
       )}
       {loading && <LoadingState label="正在读取任务" />}
@@ -529,8 +581,13 @@ export function TasksPage() {
               </div>
               {renderColumn(focused)}
             </div>
-          ) : (
-            <div className="matrix" role="group" aria-label="四象限任务看板">
+          ) : viewMode === 'grid' ? (
+            <div
+              key="grid-view"
+              className="matrix view-stage-enter"
+              role="group"
+              aria-label="四象限任务看板"
+            >
               <div className="matrix__corner" aria-hidden="true" />
               <div className="matrix__col" aria-hidden="true">
                 紧急 · Urgent
@@ -548,6 +605,66 @@ export function TasksPage() {
               </div>
               {renderColumn('Q3')}
               {renderColumn('Q4')}
+            </div>
+          ) : (
+            <div
+              key="list-view"
+              className="priority-list view-stage-enter"
+              role="region"
+              aria-label="四象限优先级列表"
+            >
+              {quadrants.map((meta) => {
+                const items = tasks
+                  .filter((task) => task.quadrant === meta.id)
+                  .sort((a, b) => statusRank[a.status] - statusRank[b.status])
+                return (
+                  <section
+                    key={meta.id}
+                    className={`priority-group priority-group--${meta.id}`}
+                    aria-labelledby={`list-q-${meta.id}`}
+                  >
+                    <header className="priority-group__head">
+                      <div className="priority-group__title">
+                        <span className="quadrant__code">{meta.id}</span>
+                        <h2 id={`list-q-${meta.id}`}>{meta.title}</h2>
+                        <span className="quadrant__count">
+                          {items.length} 项
+                        </span>
+                      </div>
+                      <Button
+                        variant="text"
+                        className="quadrant__create"
+                        onClick={() => create(meta.id)}
+                      >
+                        <Plus size={12} aria-hidden="true" />
+                        添加
+                      </Button>
+                    </header>
+                    {items.length === 0 ? (
+                      <p className="priority-group__empty">
+                        这一格暂时没有匹配任务。
+                      </p>
+                    ) : (
+                      <div className="priority-group__items">
+                        {items.map((task) => (
+                          <div
+                            key={task.id}
+                            className="priority-group__row"
+                          >
+                            <TaskItem
+                              task={task}
+                              onChanged={reload}
+                              onEdit={edit}
+                              onMove={moveTask}
+                              onStartFocus={startFocusOn}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )
+              })}
             </div>
           )}
           <DragOverlay>
@@ -570,15 +687,6 @@ export function TasksPage() {
           onSaved={reload}
         />
       )}
-      <ConfirmDialog
-        open={Boolean(deleting)}
-        title="删除这项任务？"
-        detail={deleting ? `“${deleting.title}”将被永久删除。` : ''}
-        confirmLabel="永久删除"
-        loading={deleteBusy}
-        onConfirm={confirmDelete}
-        onClose={() => setDeleting(null)}
-      />
       {timerMeta && timerOpen && data && (
         <FocusTimer
           tasks={timerTasks}

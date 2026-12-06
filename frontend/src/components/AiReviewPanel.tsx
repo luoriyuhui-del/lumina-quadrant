@@ -132,7 +132,9 @@ export function AiReviewPanel({
 
   return (
     <section
-      className="ai-marginalia ai-review-panel"
+      className={`ai-marginalia ai-review-panel${
+        streaming ? ' ai-review-panel--streaming conic-glow conic-glow--ai' : ''
+      }`}
       aria-label="AI 复盘草稿助手"
       aria-busy={streaming}
     >

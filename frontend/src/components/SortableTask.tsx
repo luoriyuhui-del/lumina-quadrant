@@ -9,7 +9,6 @@ interface SortableTaskProps {
   task: Task
   onChanged: () => void
   onEdit: (task: Task) => void
-  onDelete: (task: Task) => void
   onMove: (task: Task, quadrant: Quadrant) => void
   onStartFocus?: (task: Task) => void
 }
@@ -18,7 +17,6 @@ export function SortableTask({
   task,
   onChanged,
   onEdit,
-  onDelete,
   onMove,
   onStartFocus,
 }: SortableTaskProps) {
@@ -58,14 +56,6 @@ export function SortableTask({
         onMove={onMove}
         onStartFocus={onStartFocus}
       />
-      <Button
-        variant="text"
-        className="delete-link"
-        onClick={() => onDelete(task)}
-        aria-label="删除任务"
-      >
-        删除任务
-      </Button>
     </div>
   )
 }

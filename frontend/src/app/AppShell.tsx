@@ -5,18 +5,23 @@ import {
   CaretRight,
   ChartLine,
   Flask,
+  Leaf,
   Moon,
   Notebook,
   SignOut,
+  Sparkle,
   SquaresFour,
   Sun,
   SunHorizon,
 } from '@phosphor-icons/react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth-context'
+import { useMotionPreference } from './motion-context'
 import { Button } from '../components/Button'
 import { AiStatusPopover } from '../components/AiStatusPopover'
+import { EditorialBreadcrumb } from '../components/EditorialBreadcrumb'
 import { ErrorBoundary } from '../components/ErrorBoundary'
+import { HoldConfirmButton } from '../components/HoldConfirmButton'
 
 const links = [
   { to: '/today', label: '今日', icon: SunHorizon },
@@ -52,6 +57,7 @@ export function AppShell() {
   const location = useLocation()
   const navigate = useNavigate()
   const { user, logout, resetDemo } = useAuth()
+  const { calmMode, toggleCalmMode } = useMotionPreference()
 
   useEffect(() => {
     const current =
@@ -110,7 +116,6 @@ export function AppShell() {
   }
 
   async function handleResetDemo() {
-    if (!window.confirm('将恢复为初始 14 天演示数据，确定重置吗？')) return
     setResetting(true)
     try {
       await resetDemo()
@@ -181,16 +186,20 @@ export function AppShell() {
               <Flask size={13} aria-hidden="true" />
               演示空间
             </span>
-            <button
-              type="button"
+            <HoldConfirmButton
               className="demo-banner__reset"
-              disabled={resetting}
-              onClick={handleResetDemo}
-              title="重置 14 天仿真演示数据"
-            >
-              <ArrowCounterClockwise size={11} aria-hidden="true" />{' '}
-              {resetting ? '重置中…' : '重置'}
-            </button>
+              label="按住重置"
+              holdingLabel="继续按住"
+              loadingLabel="重置中…"
+              durationMs={1200}
+              variant="secondary"
+              size="sm"
+              loading={resetting}
+              icon={<ArrowCounterClockwise size={11} />}
+              onConfirm={handleResetDemo}
+              ariaLabel="按住 1.2 秒重置 14 天演示数据"
+              title="按住 1.2 秒恢复初始 14 天仿真演示数据"
+            />
           </div>
         )}
 
@@ -201,6 +210,24 @@ export function AppShell() {
             <strong>{user?.displayName || user?.username}</strong>
           </span>
           <div className="sidebar__actions">
+            <Button
+              variant="text"
+              className={`icon-button${calmMode ? ' icon-button--calm-on' : ''}`}
+              onClick={toggleCalmMode}
+              aria-pressed={calmMode}
+              aria-label={
+                calmMode
+                  ? '关闭静谧模式，恢复微交互动效'
+                  : '开启静谧模式，减弱装饰动效'
+              }
+              title={calmMode ? '静谧模式（已开启）' : '动效模式（点击开启静谧）'}
+            >
+              {calmMode ? (
+                <Leaf size={15} aria-hidden="true" />
+              ) : (
+                <Sparkle size={15} aria-hidden="true" />
+              )}
+            </Button>
             <Button
               variant="text"
               className="icon-button"
@@ -239,6 +266,7 @@ export function AppShell() {
             location.pathname === '/tasks' ? 'main-content--board' : ''
           }`}
         >
+          <EditorialBreadcrumb />
           <ErrorBoundary scope="route" resetKey={location.pathname}>
             <Outlet />
           </ErrorBoundary>

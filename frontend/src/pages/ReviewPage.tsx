@@ -25,6 +25,7 @@ import {
 } from '../app/dates'
 import { formatClockTime } from '../app/timing'
 import { Button } from '../components/Button'
+import { MorphButton } from '../components/MorphButton'
 import { PageHeader } from '../components/PageHeader'
 import { ErrorState, LoadingState } from '../components/AsyncState'
 import { AiReviewPanel } from '../components/AiReviewPanel'
@@ -131,11 +132,13 @@ export function ReviewPage() {
 
   const [saving, setSaving] = useState(false)
   const [autoSaving, setAutoSaving] = useState(false)
+  const [justSaved, setJustSaved] = useState(false)
   const [composing, setComposing] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const justSavedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const activeContextRef = useRef({ mode, date, weekStart })
   const latestDailyFormRef = useRef(dailyForm)
   const latestWeeklyFormRef = useRef(weeklyForm)
@@ -238,6 +241,11 @@ export function ReviewPage() {
             ? `已于 ${formatClockTime()} 自动保存。`
             : '复盘已保存。',
         )
+        if (!isAuto) {
+          setJustSaved(true)
+          if (justSavedTimerRef.current) clearTimeout(justSavedTimerRef.current)
+          justSavedTimerRef.current = setTimeout(() => setJustSaved(false), 1100)
+        }
       } catch (reason) {
         if (
           activeContextRef.current.mode === 'daily' &&
@@ -293,6 +301,11 @@ export function ReviewPage() {
             ? `周复盘已于 ${formatClockTime()} 自动保存。`
             : '周复盘已保存。',
         )
+        if (!isAuto) {
+          setJustSaved(true)
+          if (justSavedTimerRef.current) clearTimeout(justSavedTimerRef.current)
+          justSavedTimerRef.current = setTimeout(() => setJustSaved(false), 1100)
+        }
       } catch (reason) {
         if (
           activeContextRef.current.mode === 'weekly' &&
@@ -597,14 +610,24 @@ export function ReviewPage() {
             />
             <div className="review-form__footer">
               <span role="status">{statusText}</span>
-              <Button
+              <MorphButton
                 type="submit"
                 variant="primary"
-                loading={saving}
+                status={
+                  saving
+                    ? 'loading'
+                    : saveError
+                      ? 'error'
+                      : justSaved
+                        ? 'success'
+                        : 'idle'
+                }
+                loadingLabel="保存中…"
+                successLabel="已保存"
                 disabled={autoSaving}
               >
                 保存复盘
-              </Button>
+              </MorphButton>
             </div>
           </form>
           <DailyStatsAside stats={dailyState.data.statistics} />
@@ -655,14 +678,24 @@ export function ReviewPage() {
             />
             <div className="review-form__footer">
               <span role="status">{statusText}</span>
-              <Button
+              <MorphButton
                 type="submit"
                 variant="primary"
-                loading={saving}
+                status={
+                  saving
+                    ? 'loading'
+                    : saveError
+                      ? 'error'
+                      : justSaved
+                        ? 'success'
+                        : 'idle'
+                }
+                loadingLabel="保存中…"
+                successLabel="已保存"
                 disabled={autoSaving}
               >
                 保存周复盘
-              </Button>
+              </MorphButton>
             </div>
           </form>
           <WeeklyStatsAside stats={weeklyState.data.statistics} />

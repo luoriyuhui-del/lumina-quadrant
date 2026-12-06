@@ -4,6 +4,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { useAuth } from '../app/auth-context'
 import { Button } from '../components/Button'
+import { MorphButton } from '../components/MorphButton'
 
 type AuthMode = 'login' | 'register'
 
@@ -185,9 +186,14 @@ export function LoginPage() {
           <span className="field__helper" />
         </div>
 
-        <Button type="submit" variant="primary" loading={submitting}>
+        <MorphButton
+          type="submit"
+          variant="primary"
+          status={submitting ? 'loading' : error ? 'error' : 'idle'}
+          loadingLabel={mode === 'login' ? '正在登录…' : '正在创建…'}
+        >
           {mode === 'login' ? '登录工作台' : '创建账号并进入'}
-        </Button>
+        </MorphButton>
 
         <div className="auth-divider" aria-hidden="true">
           <span>或者先体验一下</span>

@@ -318,7 +318,14 @@ export function FocusTimer({
 
           {ticking && (
             <>
-              <div className="focus-timer__clock" aria-live="off">
+              <div
+                className={`focus-timer__clock${
+                  clock.phase === 'running'
+                    ? ' focus-timer__clock--running conic-glow conic-glow--focus'
+                    : ''
+                }`}
+                aria-live="off"
+              >
                 {format(clock.remaining)}
               </div>
               <div className="focus-timer__bar" aria-hidden="true">

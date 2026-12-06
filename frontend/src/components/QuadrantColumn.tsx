@@ -16,7 +16,6 @@ interface QuadrantColumnProps {
   onCreate: (quadrant: Quadrant) => void
   onChanged: () => void
   onEdit: (task: Task) => void
-  onDelete: (task: Task) => void
   onMove: (task: Task, quadrant: Quadrant) => void
   onStartFocus?: (task: Task) => void
   onFocus?: (quadrant: Quadrant) => void
@@ -43,7 +42,6 @@ export function QuadrantColumn({
   onCreate,
   onChanged,
   onEdit,
-  onDelete,
   onMove,
   onStartFocus,
   onFocus,
@@ -111,7 +109,6 @@ export function QuadrantColumn({
                   task={task}
                   onChanged={onChanged}
                   onEdit={onEdit}
-                  onDelete={onDelete}
                   onMove={onMove}
                   onStartFocus={onStartFocus}
                 />

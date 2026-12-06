@@ -86,15 +86,20 @@ export function TasksPage() {
   const isDefaultDate = rawDate === null
   const plannedDate = rawDate === null || rawDate === 'all' ? '' : rawDate
   const loader = useCallback(
-    () =>
-      api.tasks({
-        ...(status ? { status } : {}),
-        // 默认视图要「今天及更早」，后端只做精确匹配，所以这边不传、交给前端放宽
-        ...(plannedDate ? { plannedDate } : {}),
-      }),
+    (signal: AbortSignal) =>
+      api.tasks(
+        {
+          ...(status ? { status } : {}),
+          // 默认视图要「今天及更早」，后端只做精确匹配，所以这边不传、交给前端放宽
+          ...(plannedDate ? { plannedDate } : {}),
+        },
+        signal,
+      ),
     [status, plannedDate],
   )
-  const { data, error, loading, reload, setData } = useAsyncData(loader)
+  const { data, error, loading, reload, setData } = useAsyncData(loader, {
+    cacheKey: `tasks:${status || 'all'}:${plannedDate || 'default'}`,
+  })
 
   // 默认视图是「今天的工作台」：
   // 未完成 → 今天及更早（欠的账跑不掉）；已完成 → 只看今天的（历史成绩不占地方）

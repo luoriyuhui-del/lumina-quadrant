@@ -22,10 +22,18 @@ export function TrendsPage() {
   const [params, setParams] = useSearchParams()
   const rawDays = Number(params.get('days'))
   const days = rawDays === 30 || rawDays === 90 ? rawDays : 7
-  const loader = useCallback(() => api.trends(days), [days])
-  const { data, error, loading, reload } = useAsyncData(loader)
-  const heatLoader = useCallback(() => api.trends(365), [])
-  const heat = useAsyncData(heatLoader)
+  const loader = useCallback(
+    (signal: AbortSignal) => api.trends(days, signal),
+    [days],
+  )
+  const { data, error, loading, reload } = useAsyncData(loader, {
+    cacheKey: `trends:${days}`,
+  })
+  const heatLoader = useCallback(
+    (signal: AbortSignal) => api.trends(365, signal),
+    [],
+  )
+  const heat = useAsyncData(heatLoader, { cacheKey: 'trends:365' })
 
   const totalCompleted =
     data?.items.reduce((sum, item) => sum + item.completedCount, 0) ?? 0

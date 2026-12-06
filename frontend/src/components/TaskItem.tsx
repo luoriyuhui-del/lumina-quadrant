@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { PencilSimple, Timer } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
 import type { Quadrant, Task, TaskStatus } from '../api/types'
@@ -36,6 +36,7 @@ export function TaskItem({
   onStartFocus,
 }: TaskItemProps) {
   const [busy, setBusy] = useState<string | null>(null)
+  const busyRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const isOpen = task.status === 'TODO' || task.status === 'IN_PROGRESS'
   const [mountedAt] = useState(() => Date.now())
@@ -55,6 +56,8 @@ export function TaskItem({
   async function action(
     name: 'start' | 'complete' | 'cancel' | 'postpone' | 'reopen',
   ) {
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(name)
     setError(null)
     try {
@@ -66,6 +69,7 @@ export function TaskItem({
       )
       if (reason instanceof ApiError && reason.status === 409) onChanged()
     } finally {
+      busyRef.current = false
       setBusy(null)
     }
   }

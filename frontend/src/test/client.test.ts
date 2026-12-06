@@ -64,4 +64,22 @@ describe('API client', () => {
     expect(listener).toHaveBeenCalledOnce()
     window.removeEventListener('auth:unauthorized', listener)
   })
+
+  it('rethrows AbortError when caller cancels the request signal', async () => {
+    const controller = new AbortController()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'))
+          })
+        })
+      }),
+    )
+
+    const pending = api.trends(7, controller.signal)
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  })
 })

@@ -5,47 +5,105 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { api } from '../api/client'
+import { api, isAbortError } from '../api/client'
 import type { User } from '../api/types'
 import { AuthContext } from './auth-context'
+import { broadcastAuthEvent, subscribeAuthEvents } from './authSync'
+import { clearQueryCache } from './queryCache'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    const controller = new AbortController()
+    let active = true
+
     api
-      .me()
-      .then(setUser)
-      .catch(() => setUser(null))
-      .finally(() => setLoading(false))
-    const unauthorized = () => setUser(null)
+      .me(controller.signal)
+      .then((currentUser) => {
+        if (active) setUser(currentUser)
+      })
+      .catch((reason: unknown) => {
+        if (!active || isAbortError(reason)) return
+        setUser(null)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    const unauthorized = () => {
+      clearQueryCache()
+      setUser(null)
+      broadcastAuthEvent('logout')
+    }
     window.addEventListener('auth:unauthorized', unauthorized)
-    return () => window.removeEventListener('auth:unauthorized', unauthorized)
+
+    const unsubscribe = subscribeAuthEvents((message) => {
+      clearQueryCache()
+      if (message.type === 'logout') {
+        setUser(null)
+        return
+      }
+      if (message.type === 'login') {
+        api
+          .me()
+          .then((syncedUser) => {
+            if (active) setUser(syncedUser)
+          })
+          .catch(() => {
+            if (active) setUser(null)
+          })
+        return
+      }
+      if (message.type === 'demo-reset') {
+        window.location.reload()
+      }
+    })
+
+    return () => {
+      active = false
+      controller.abort()
+      window.removeEventListener('auth:unauthorized', unauthorized)
+      unsubscribe()
+    }
   }, [])
 
   const login = useCallback(async (username: string, password: string) => {
-    setUser(await api.login(username, password))
+    const signedIn = await api.login(username, password)
+    clearQueryCache()
+    setUser(signedIn)
+    broadcastAuthEvent('login')
   }, [])
 
   const register = useCallback(
     async (username: string, displayName: string, password: string) => {
-      setUser(await api.register(username, displayName, password))
+      const signedIn = await api.register(username, displayName, password)
+      clearQueryCache()
+      setUser(signedIn)
+      broadcastAuthEvent('login')
     },
     [],
   )
 
   const startDemo = useCallback(async () => {
-    setUser(await api.startDemo())
+    const demoUser = await api.startDemo()
+    clearQueryCache()
+    setUser(demoUser)
+    broadcastAuthEvent('login')
   }, [])
 
   const resetDemo = useCallback(async () => {
     await api.resetDemo()
+    clearQueryCache()
+    broadcastAuthEvent('demo-reset')
   }, [])
 
   const logout = useCallback(async () => {
     await api.logout()
+    clearQueryCache()
     setUser(null)
+    broadcastAuthEvent('logout')
   }, [])
 
   const value = useMemo(

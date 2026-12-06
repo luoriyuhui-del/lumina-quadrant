@@ -52,16 +52,21 @@ function reasonFor(task: Task, today: TodayTasks) {
 
 export function TodayPage() {
   const todayKey = todayInShanghai()
-  const loader = useCallback(async (): Promise<TodayBundle> => {
-    const [today, all, trends, review] = await Promise.all([
-      api.today(),
-      api.tasks(),
-      api.trends(7).catch(() => null),
-      api.review(shiftDate(todayInShanghai(), -1)).catch(() => null),
-    ])
-    return { today, all, trends, review }
-  }, [])
-  const { data, error, loading, reload } = useAsyncData(loader)
+  const loader = useCallback(
+    async (signal: AbortSignal): Promise<TodayBundle> => {
+      const [today, all, trends, review] = await Promise.all([
+        api.today(signal),
+        api.tasks({}, signal),
+        api.trends(7, signal).catch(() => null),
+        api.review(shiftDate(todayInShanghai(), -1), signal).catch(() => null),
+      ])
+      return { today, all, trends, review }
+    },
+    [],
+  )
+  const { data, error, loading, reload } = useAsyncData(loader, {
+    cacheKey: `today:${todayKey}`,
+  })
   const [creating, setCreating] = useState(false)
   const [skipped, setSkipped] = useState<number[]>([])
   const [focusTask, setFocusTask] = useState<Task | null>(null)

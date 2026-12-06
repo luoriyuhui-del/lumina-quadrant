@@ -1,4 +1,5 @@
 import {
+  useRef,
   useState,
   type FormEvent,
   type KeyboardEvent,
@@ -36,6 +37,7 @@ export function CaptureBar({
   const [quadrant, setQuadrant] = useState<Quadrant>(defaultQuadrant)
   const [aiMode, setAiMode] = useState(false)
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [preview, setPreview] = useState<CaptureParseResponse | null>(null)
@@ -43,6 +45,8 @@ export function CaptureBar({
   const target = quadrants.find((item) => item.id === quadrant) ?? quadrants[1]
 
   async function runAiParse(value: string) {
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true)
     setError(null)
     setNotice(null)
@@ -54,12 +58,14 @@ export function CaptureBar({
         reason instanceof ApiError ? reason.message : 'AI 拆解失败，请重试。',
       )
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (busyRef.current) return
     const value = title.trim()
     if (!value) {
       setError('先写点什么吧，哪怕三个字。')
@@ -70,6 +76,7 @@ export function CaptureBar({
       await runAiParse(value)
       return
     }
+    busyRef.current = true
     setBusy(true)
     setError(null)
     try {
@@ -89,6 +96,7 @@ export function CaptureBar({
         reason instanceof ApiError ? reason.message : '没能记下来，请重试。',
       )
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
@@ -100,7 +108,7 @@ export function CaptureBar({
       event.preventDefault()
       return
     }
-    if (event.repeat) {
+    if (event.repeat || busyRef.current) {
       event.preventDefault()
       return
     }

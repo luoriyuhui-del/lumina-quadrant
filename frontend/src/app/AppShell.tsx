@@ -16,6 +16,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth-context'
 import { Button } from '../components/Button'
 import { AiStatusPopover } from '../components/AiStatusPopover'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 
 const links = [
   { to: '/today', label: '今日', icon: SunHorizon },
@@ -238,7 +239,9 @@ export function AppShell() {
             location.pathname === '/tasks' ? 'main-content--board' : ''
           }`}
         >
-          <Outlet />
+          <ErrorBoundary scope="route" resetKey={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
         <footer className="app-footer">
           <span>Lumina Quadrant 2.0 · 数据自主掌控 · 开放协议 AI 引擎</span>

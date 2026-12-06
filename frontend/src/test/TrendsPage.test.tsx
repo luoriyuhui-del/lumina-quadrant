@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearQueryCache } from '../app/queryCache'
 import { TrendsPage } from '../pages/TrendsPage'
 import { api } from '../api/client'
 import type { Trends } from '../api/types'
@@ -28,6 +29,11 @@ const trend: Trends = {
 }
 
 describe('TrendsPage', () => {
+  beforeEach(() => {
+    clearQueryCache()
+    vi.clearAllMocks()
+  })
+
   it('renders real values, focus minutes, and null rates without NaN', async () => {
     vi.mocked(api.trends).mockResolvedValue(trend)
     render(
@@ -81,8 +87,8 @@ describe('TrendsPage', () => {
       </MemoryRouter>,
     )
     await user.click(await screen.findByRole('button', { name: '近 7 天' }))
-    expect(api.trends).toHaveBeenCalledWith(7)
+    expect(api.trends).toHaveBeenCalledWith(7, expect.any(AbortSignal))
     await user.click(screen.getByRole('button', { name: '近 90 天' }))
-    expect(api.trends).toHaveBeenCalledWith(90)
+    expect(api.trends).toHaveBeenCalledWith(90, expect.any(AbortSignal))
   })
 })

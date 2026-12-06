@@ -1,3 +1,4 @@
+import { clearQueryCache, markQueryCacheStale } from '../app/queryCache'
 import type {
   AiStatus,
   CaptureParseResponse,
@@ -39,19 +40,103 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000
+const AI_REQUEST_TIMEOUT_MS = 60_000
+
+const AUTH_RESET_PATHS = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/demo',
+  '/auth/demo/reset',
+  '/auth/logout',
+]
+
+export function isAbortError(reason: unknown): boolean {
+  return (
+    (reason instanceof DOMException || reason instanceof Error) &&
+    reason.name === 'AbortError'
+  )
+}
+
+interface RequestOptions extends RequestInit {
+  timeoutMs?: number
+}
+
+function createTimedAbortSignal(
+  externalSignal: AbortSignal | null | undefined,
+  timeoutMs: number,
+): {
+  signal: AbortSignal
+  didTimeout: () => boolean
+  cleanup: () => void
+} {
+  const controller = new AbortController()
+  let timedOut = false
+
+  const onExternalAbort = () => {
+    controller.abort(externalSignal?.reason)
+  }
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason)
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+    }
+  }
+
+  const timer =
+    timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true
+          controller.abort()
+        }, timeoutMs)
+      : null
+
+  return {
+    signal: controller.signal,
+    didTimeout: () => timedOut,
+    cleanup: () => {
+      if (timer !== null) clearTimeout(timer)
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort)
+      }
+    },
+  }
+}
+
+async function request<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, signal, ...fetchOptions } =
+    options
+  const method = (fetchOptions.method ?? 'GET').toUpperCase()
+  const timed = createTimedAbortSignal(signal, timeoutMs)
+
   let response: Response
   try {
     response = await fetch(path, {
-      ...options,
+      ...fetchOptions,
+      signal: timed.signal,
       credentials: 'same-origin',
       headers: {
-        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-        ...options.headers,
+        ...(fetchOptions.body ? { 'Content-Type': 'application/json' } : {}),
+        ...fetchOptions.headers,
       },
     })
-  } catch {
+  } catch (reason) {
+    if (timed.didTimeout()) {
+      throw new ApiError(408, 'REQUEST_TIMEOUT', '请求超时，请检查网络后重试。')
+    }
+    if (signal?.aborted || isAbortError(reason)) {
+      throw reason instanceof Error
+        ? reason
+        : new DOMException('Request aborted', 'AbortError')
+    }
     throw new ApiError(0, 'NETWORK_ERROR', '无法连接服务器，请检查网络后重试。')
+  } finally {
+    timed.cleanup()
   }
 
   if (
@@ -60,6 +145,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     !path.endsWith('/auth/register') &&
     !path.endsWith('/auth/demo')
   ) {
+    clearQueryCache()
     window.dispatchEvent(new Event('auth:unauthorized'))
   }
   if (!response.ok) {
@@ -79,6 +165,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       error.message,
       error.details,
     )
+  }
+  if (method !== 'GET' && method !== 'HEAD') {
+    if (AUTH_RESET_PATHS.some((suffix) => path.endsWith(suffix))) {
+      clearQueryCache()
+    } else {
+      markQueryCacheStale()
+    }
   }
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
@@ -107,6 +200,7 @@ async function streamReview(
   }
 
   if (response.status === 401) {
+    clearQueryCache()
     window.dispatchEvent(new Event('auth:unauthorized'))
   }
   if (!response.ok) {
@@ -185,7 +279,7 @@ async function streamReview(
 }
 
 export const api = {
-  me: () => request<User>('/api/auth/me'),
+  me: (signal?: AbortSignal) => request<User>('/api/auth/me', { signal }),
   login: (username: string, password: string) =>
     request<User>('/api/auth/login', {
       method: 'POST',
@@ -205,12 +299,13 @@ export const api = {
       quadrant?: Quadrant
       plannedDate?: string
     } = {},
+    signal?: AbortSignal,
   ) => {
     const params = new URLSearchParams()
     Object.entries(filters).forEach(
       ([key, value]) => value && params.set(key, value),
     )
-    return request<Task[]>(`/api/tasks?${params}`)
+    return request<Task[]>(`/api/tasks?${params}`, { signal })
   },
   createTask: (input: CreateTaskPayload) =>
     request<Task>('/api/tasks', {
@@ -234,7 +329,8 @@ export const api = {
     }),
   deleteTask: (id: number) =>
     request<void>(`/api/tasks/${id}`, { method: 'DELETE' }),
-  today: () => request<TodayTasks>('/api/tasks/today'),
+  today: (signal?: AbortSignal) =>
+    request<TodayTasks>('/api/tasks/today', { signal }),
   taskAction: (
     id: number,
     action: 'start' | 'complete' | 'cancel' | 'postpone' | 'reopen',
@@ -244,31 +340,37 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(input),
     }),
-  review: (date: string) => request<Review>(`/api/reviews/${date}`),
+  review: (date: string, signal?: AbortSignal) =>
+    request<Review>(`/api/reviews/${date}`, { signal }),
   saveReview: (date: string, input: ReviewInput) =>
     request<Review>(`/api/reviews/${date}`, {
       method: 'PUT',
       body: JSON.stringify(input),
     }),
-  weeklyReview: (weekStart: string) =>
-    request<WeeklyReview>(`/api/reviews/weekly/${weekStart}`),
+  weeklyReview: (weekStart: string, signal?: AbortSignal) =>
+    request<WeeklyReview>(`/api/reviews/weekly/${weekStart}`, { signal }),
   saveWeeklyReview: (weekStart: string, input: WeeklyReviewInput) =>
     request<WeeklyReview>(`/api/reviews/weekly/${weekStart}`, {
       method: 'PUT',
       body: JSON.stringify(input),
     }),
-  trends: (days: number) =>
-    request<Trends>(`/api/statistics/trends?days=${days}`),
-  aiStatus: () => request<AiStatus>('/api/ai/status'),
-  aiCaptureParse: (input: string) =>
+  trends: (days: number, signal?: AbortSignal) =>
+    request<Trends>(`/api/statistics/trends?days=${days}`, { signal }),
+  aiStatus: (signal?: AbortSignal) =>
+    request<AiStatus>('/api/ai/status', { signal }),
+  aiCaptureParse: (input: string, signal?: AbortSignal) =>
     request<CaptureParseResponse>('/api/ai/capture-parse', {
       method: 'POST',
       body: JSON.stringify({ input }),
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
+      signal,
     }),
-  aiUnstuckTask: (id: number, userNote?: string) =>
+  aiUnstuckTask: (id: number, userNote?: string, signal?: AbortSignal) =>
     request<UnstuckResponse>(`/api/ai/tasks/${id}/unstuck`, {
       method: 'POST',
       body: JSON.stringify({ userNote: userNote ?? null }),
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
+      signal,
     }),
   streamDailyReview: (date: string, callbacks: ReviewStreamCallbacks) =>
     streamReview('/api/ai/reviews/daily/stream', date, callbacks),

@@ -1,29 +1,56 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './app/AuthContext'
 import { ProtectedRoute } from './app/ProtectedRoute'
 import { AppShell } from './app/AppShell'
-import { LoginPage } from './pages/LoginPage'
-import { TodayPage } from './pages/TodayPage'
-import { TasksPage } from './pages/TasksPage'
-import { ReviewPage } from './pages/ReviewPage'
-import { TrendsPage } from './pages/TrendsPage'
+import { LoadingState } from './components/AsyncState'
+
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((module) => ({ default: module.LoginPage })),
+)
+const TodayPage = lazy(() =>
+  import('./pages/TodayPage').then((module) => ({ default: module.TodayPage })),
+)
+const TasksPage = lazy(() =>
+  import('./pages/TasksPage').then((module) => ({ default: module.TasksPage })),
+)
+const ReviewPage = lazy(() =>
+  import('./pages/ReviewPage').then((module) => ({
+    default: module.ReviewPage,
+  })),
+)
+const TrendsPage = lazy(() =>
+  import('./pages/TrendsPage').then((module) => ({
+    default: module.TrendsPage,
+  })),
+)
+
+function PageFallback() {
+  return (
+    <div className="route-fallback">
+      <LoadingState label="正在展开页面" />
+    </div>
+  )
+}
 
 function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route element={<ProtectedRoute />}>
-            <Route element={<AppShell />}>
-              <Route path="/today" element={<TodayPage />} />
-              <Route path="/tasks" element={<TasksPage />} />
-              <Route path="/review" element={<ReviewPage />} />
-              <Route path="/trends" element={<TrendsPage />} />
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route element={<ProtectedRoute />}>
+              <Route element={<AppShell />}>
+                <Route path="/today" element={<TodayPage />} />
+                <Route path="/tasks" element={<TasksPage />} />
+                <Route path="/review" element={<ReviewPage />} />
+                <Route path="/trends" element={<TrendsPage />} />
+              </Route>
             </Route>
-          </Route>
-          <Route path="*" element={<Navigate to="/today" replace />} />
-        </Routes>
+            <Route path="*" element={<Navigate to="/today" replace />} />
+          </Routes>
+        </Suspense>
       </AuthProvider>
     </BrowserRouter>
   )

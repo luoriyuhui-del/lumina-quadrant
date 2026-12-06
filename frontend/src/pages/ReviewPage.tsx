@@ -106,13 +106,20 @@ export function ReviewPage() {
   const date = params.get('date') ?? todayInShanghai()
   const weekStart = weekStartOf(date)
 
-  const dailyLoader = useCallback(() => api.review(date), [date])
+  const dailyLoader = useCallback(
+    (signal: AbortSignal) => api.review(date, signal),
+    [date],
+  )
   const weeklyLoader = useCallback(
-    () => api.weeklyReview(weekStart),
+    (signal: AbortSignal) => api.weeklyReview(weekStart, signal),
     [weekStart],
   )
-  const dailyState = useAsyncData(dailyLoader)
-  const weeklyState = useAsyncData(weeklyLoader)
+  const dailyState = useAsyncData(dailyLoader, {
+    cacheKey: `review:daily:${date}`,
+  })
+  const weeklyState = useAsyncData(weeklyLoader, {
+    cacheKey: `review:weekly:${weekStart}`,
+  })
 
   const [dailyForm, setDailyForm] = useState<ReviewInput>(blankDaily)
   const [dailySaved, setDailySaved] = useState<ReviewInput>(blankDaily)

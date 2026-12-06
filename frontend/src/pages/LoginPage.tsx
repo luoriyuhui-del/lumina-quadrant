@@ -1,15 +1,24 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Sparkle } from '@phosphor-icons/react'
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
+import { ArrowDown, Sparkle } from '@phosphor-icons/react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { useAuth } from '../app/auth-context'
+import { useMotionPreference } from '../app/motion-context'
 import { Button } from '../components/Button'
+import { MagneticWrap } from '../components/MagneticWrap'
 import { MorphButton } from '../components/MorphButton'
+import {
+  HoverLetterTitle,
+  LoginShowcaseBand,
+} from '../components/LoginShowcase'
+
+const INTRO_SEEN_KEY = 'lumina-login-intro-seen'
 
 type AuthMode = 'login' | 'register'
 
 export function LoginPage() {
   const { user, loading: authLoading, login, register, startDemo } = useAuth()
+  const { reduced } = useMotionPreference()
   const [mode, setMode] = useState<AuthMode>('login')
   const [username, setUsername] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -17,9 +26,37 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [demoBusy, setDemoBusy] = useState(false)
+  const [playIntro] = useState(() => {
+    try {
+      if (sessionStorage.getItem(INTRO_SEEN_KEY) === '1') return false
+      sessionStorage.setItem(INTRO_SEEN_KEY, '1')
+      return true
+    } catch {
+      return false
+    }
+  })
+  const stageRef = useRef<HTMLDivElement>(null)
   const usernameRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
   const location = useLocation()
+
+  function handleStagePointerMove(event: PointerEvent<HTMLDivElement>) {
+    if (reduced || event.pointerType !== 'mouse') return
+    const el = stageRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const nx = (event.clientX - rect.left) / Math.max(1, rect.width) - 0.5
+    const ny = (event.clientY - rect.top) / Math.max(1, rect.height) - 0.5
+    el.style.setProperty('--bg-px', `${(nx * 24).toFixed(1)}px`)
+    el.style.setProperty('--bg-py', `${(ny * 20).toFixed(1)}px`)
+  }
+
+  function handleStagePointerLeave() {
+    const el = stageRef.current
+    if (!el) return
+    el.style.setProperty('--bg-px', '0px')
+    el.style.setProperty('--bg-py', '0px')
+  }
 
   useEffect(() => {
     document.title =
@@ -94,21 +131,45 @@ export function LoginPage() {
   }
 
   return (
-    <main className="login-page">
-      <section className="login-intro" aria-labelledby="login-title">
-        <span className="login-brand">
-          <span className="brand__mark" aria-hidden="true" />
-          <span className="brand__name">Lumina Quadrant</span>
-        </span>
-        <h1 id="login-title">把重要的事，留在今天。</h1>
-        <p className="lead">
-          四象限整理任务，AI 陪你拆解第一步，流式复盘沉淀每一次推进。
-        </p>
-        <p className="login-foot">
-          四个格子，两条轴：重要与紧急。坐下时先看一眼，再决定先抬哪只手。
-        </p>
-      </section>
-      <form className="login-form" onSubmit={submit} noValidate>
+    <div
+      ref={stageRef}
+      className={`login-stage${playIntro && !reduced ? ' is-intro' : ''}`}
+      onPointerMove={handleStagePointerMove}
+      onPointerLeave={handleStagePointerLeave}
+    >
+      {/* 鼠标视差背景（仅登录门面页，三层克制编辑部几何纸纹） */}
+      <div className="login-parallax" aria-hidden="true">
+        <div className="login-parallax__grid" />
+        <div className="login-parallax__axis" />
+        <div className="login-parallax__orb" />
+      </div>
+
+      <main className="login-page">
+        <section className="login-intro" aria-labelledby="login-title">
+          <span className="login-brand drop-gather drop-gather--1">
+            <span className="brand__mark brand__mark--quad" aria-hidden="true">
+              <i className="quad-dot quad-dot--1" />
+              <i className="quad-dot quad-dot--2" />
+              <i className="quad-dot quad-dot--3" />
+              <i className="quad-dot quad-dot--4" />
+            </span>
+            <HoverLetterTitle text="LUMINA QUADRANT" className="brand__name" />
+          </span>
+          <h1 id="login-title" className="drop-gather drop-gather--2">
+            把重要的事，留在今天。
+          </h1>
+          <p className="lead drop-gather drop-gather--3">
+            四象限整理任务，AI 陪你拆解第一步，流式复盘沉淀每一次推进。
+          </p>
+          <p className="login-foot drop-gather drop-gather--4">
+            四个格子，两条轴：重要与紧急。坐下时先看一眼，再决定先抬哪只手。
+          </p>
+          <a href="#showcase-manifesto-title" className="login-explore-cue">
+            <span>向下探索编辑部方法论</span>
+            <ArrowDown size={13} aria-hidden="true" />
+          </a>
+        </section>
+        <form className="login-form drop-gather drop-gather--3" onSubmit={submit} noValidate>
         <div className="auth-tabs" role="tablist" aria-label="账号方式">
           <button
             type="button"
@@ -186,35 +247,42 @@ export function LoginPage() {
           <span className="field__helper" />
         </div>
 
-        <MorphButton
-          type="submit"
-          variant="primary"
-          status={submitting ? 'loading' : error ? 'error' : 'idle'}
-          loadingLabel={mode === 'login' ? '正在登录…' : '正在创建…'}
-        >
-          {mode === 'login' ? '登录工作台' : '创建账号并进入'}
-        </MorphButton>
+        <MagneticWrap maxOffset={6} className="magnetic-wrap--block">
+          <MorphButton
+            type="submit"
+            variant="primary"
+            status={submitting ? 'loading' : error ? 'error' : 'idle'}
+            loadingLabel={mode === 'login' ? '正在登录…' : '正在创建…'}
+          >
+            {mode === 'login' ? '登录工作台' : '创建账号并进入'}
+          </MorphButton>
+        </MagneticWrap>
 
         <div className="auth-divider" aria-hidden="true">
           <span>或者先体验一下</span>
         </div>
 
         <div className="demo-cta">
-          <Button
-            type="button"
-            variant="secondary"
-            loading={demoBusy}
-            onClick={handleDemo}
-          >
-            <Sparkle size={15} aria-hidden="true" />
-            一键进入演示工作台
-          </Button>
+          <MagneticWrap maxOffset={5} className="magnetic-wrap--block">
+            <Button
+              type="button"
+              variant="secondary"
+              loading={demoBusy}
+              onClick={handleDemo}
+            >
+              <Sparkle size={15} aria-hidden="true" />
+              一键进入演示工作台
+            </Button>
+          </MagneticWrap>
           <p className="demo-cta__note">
             自动创建隔离体验空间，预置近 14
             天四象限任务、卡住任务、专注记录与复盘，24 小时后自动清理。
           </p>
         </div>
       </form>
-    </main>
+      </main>
+
+      <LoginShowcaseBand />
+    </div>
   )
 }

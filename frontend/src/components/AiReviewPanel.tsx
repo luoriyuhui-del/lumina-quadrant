@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Plus, Sparkle, Stop } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
 import { shiftDate, todayInShanghai } from '../app/dates'
+import { toast } from '../app/toast'
 import type {
   Quadrant,
   ReviewDraftResult,
@@ -116,6 +117,7 @@ export function AiReviewPanel({
         estimateMinutes: task.estimateMinutes,
       })
       setAddedTitles((current) => [...current, task.title])
+      toast.ai('已加入明日看板', `[${task.quadrant}] ${task.title}`)
     } catch (reason) {
       setError(
         reason instanceof ApiError ? reason.message : '加入看板失败，请重试。',
@@ -202,14 +204,20 @@ export function AiReviewPanel({
             {hasExistingText && (
               <Button
                 variant="secondary"
-                onClick={() => onApply(sections, 'append')}
+                onClick={() => {
+                  onApply(sections, 'append')
+                  toast.ai('已追加 AI 草稿', '保留原有内容并附于末尾')
+                }}
               >
                 追加到表单末尾
               </Button>
             )}
             <Button
               variant="primary"
-              onClick={() => onApply(sections, 'replace')}
+              onClick={() => {
+                onApply(sections, 'replace')
+                toast.ai('已填入复盘表单', '可继续润色并自动保存')
+              }}
             >
               <Check size={14} aria-hidden="true" />
               {hasExistingText ? '覆盖填入表单' : '一键填入复盘表单'}

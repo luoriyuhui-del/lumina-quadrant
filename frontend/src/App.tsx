@@ -4,6 +4,8 @@ import { AuthProvider } from './app/AuthContext'
 import { ProtectedRoute } from './app/ProtectedRoute'
 import { AppShell } from './app/AppShell'
 import { LoadingState } from './components/AsyncState'
+import { ContextualCursor } from './components/ContextualCursor'
+import { ToastViewport } from './components/ToastViewport'
 
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then((module) => ({ default: module.LoginPage })),
@@ -36,6 +38,8 @@ function PageFallback() {
 function App() {
   return (
     <BrowserRouter>
+      <ContextualCursor />
+      <ToastViewport />
       <AuthProvider>
         <Suspense fallback={<PageFallback />}>
           <Routes>

@@ -9,6 +9,7 @@ import {
 import { api, ApiError } from '../api/client'
 import type { Task, UnstuckResponse } from '../api/types'
 import { Button } from './Button'
+import { ExpandableCardStack } from './ExpandableCardStack'
 
 interface StuckPromptProps {
   task: Task
@@ -298,20 +299,24 @@ export function StuckPrompt({
           {coach && !aiLoading && (
             <>
               <p className="stuck-coach__diagnosis">{coach.diagnosis}</p>
-              <div className="stuck-coach__steps">
-                {coach.microSteps.map((step, index) => (
-                  <button
-                    key={`micro-${index}`}
-                    type="button"
-                    className="stuck-coach__step-btn"
-                    disabled={busy}
-                    onClick={() => save(step)}
-                  >
-                    <span>▸ {step}</span>
-                    <span className="stuck-coach__step-cta">设为第一步</span>
-                  </button>
-                ))}
-              </div>
+              <ExpandableCardStack
+                title="AI 拆解的 2 分钟微步骤"
+                defaultExpanded={false}
+                items={coach.microSteps.map((step, index) => ({
+                  id: `micro-${index}`,
+                  content: (
+                    <button
+                      type="button"
+                      className="stuck-coach__step-btn"
+                      disabled={busy}
+                      onClick={() => save(step)}
+                    >
+                      <span>▸ {step}</span>
+                      <span className="stuck-coach__step-cta">设为第一步</span>
+                    </button>
+                  ),
+                }))}
+              />
               {coach.suggestedSubtasks.length > 0 && (
                 <div className="stuck__actions">
                   <Button

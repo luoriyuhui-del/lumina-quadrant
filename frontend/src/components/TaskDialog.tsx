@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash, X } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
+import { toast } from '../app/toast'
 import type {
   DuePreset,
   Quadrant,
@@ -181,6 +182,7 @@ export function TaskDialog({
       const saved = task
         ? await api.updateTask(task.id, input)
         : await api.createTask(input)
+      toast.success(task ? '已保存修改' : '任务已创建', saved.title)
       onSaved(saved)
       onClose()
     } catch (reason) {

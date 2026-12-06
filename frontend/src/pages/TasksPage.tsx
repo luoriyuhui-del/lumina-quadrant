@@ -26,6 +26,7 @@ import { todayInShanghai } from '../app/dates'
 import { api, ApiError } from '../api/client'
 import type { Quadrant, Task, TaskStatus } from '../api/types'
 import { useAsyncData } from '../app/useAsyncData'
+import { toast } from '../app/toast'
 import { Button } from '../components/Button'
 import { PageHeader } from '../components/PageHeader'
 import { ErrorState, LoadingState } from '../components/AsyncState'
@@ -34,6 +35,7 @@ import { QuadrantColumn } from '../components/QuadrantColumn'
 import { CaptureBar } from '../components/CaptureBar'
 import { ShortcutHelp } from '../components/ShortcutHelp'
 import { FocusTimer } from '../components/FocusTimer'
+import { MagneticWrap } from '../components/MagneticWrap'
 import { TaskItem } from '../components/TaskItem'
 
 const statusRank: Record<TaskStatus, number> = {
@@ -322,6 +324,9 @@ export function TasksPage() {
     ])
     try {
       await api.moveTask(task.id, { quadrant, beforeTaskId, afterTaskId })
+      if (task.quadrant !== quadrant) {
+        toast.info(`已移至 ${quadrant}`, task.title)
+      }
       reload()
     } catch (reason) {
       setData(previous)
@@ -421,10 +426,11 @@ export function TasksPage() {
                 <span className="view-switch__thumb" aria-hidden="true" />
                 <button
                   type="button"
-                  className={`view-switch__btn${viewMode === 'grid' ? ' is-active' : ''}`}
+                  className={`view-switch__btn has-tooltip${viewMode === 'grid' ? ' is-active' : ''}`}
                   aria-pressed={viewMode === 'grid'}
                   onClick={() => switchView('grid')}
-                  title="四象限网格视图（快捷键 V）"
+                  data-tooltip="四象限网格（快捷键 V）"
+                  data-tooltip-pos="bottom"
                 >
                   <span className="view-switch__label">
                     <SquaresFour size={14} aria-hidden="true" />
@@ -433,10 +439,11 @@ export function TasksPage() {
                 </button>
                 <button
                   type="button"
-                  className={`view-switch__btn${viewMode === 'list' ? ' is-active' : ''}`}
+                  className={`view-switch__btn has-tooltip${viewMode === 'list' ? ' is-active' : ''}`}
                   aria-pressed={viewMode === 'list'}
                   onClick={() => switchView('list')}
-                  title="优先级列表视图（快捷键 V）"
+                  data-tooltip="优先级列表（快捷键 V）"
+                  data-tooltip-pos="bottom"
                 >
                   <span className="view-switch__label">
                     <ListBullets size={14} aria-hidden="true" />
@@ -454,10 +461,12 @@ export function TasksPage() {
               <Keyboard size={16} aria-hidden="true" />
               快捷键
             </Button>
-            <Button variant="primary" onClick={() => create()}>
-              <Plus size={20} aria-hidden="true" />
-              新建任务
-            </Button>
+            <MagneticWrap maxOffset={5}>
+              <Button variant="primary" onClick={() => create()}>
+                <Plus size={20} aria-hidden="true" />
+                新建任务
+              </Button>
+            </MagneticWrap>
           </>
         }
       />
@@ -557,9 +566,10 @@ export function TasksPage() {
                         type="button"
                         role="tab"
                         aria-selected={false}
-                        className={`focus-tab q-${item.id}`}
+                        className={`focus-tab q-${item.id} has-tooltip`}
                         onClick={() => setFocused(item.id)}
-                        title={`切到 ${item.id} ${item.title}`}
+                        data-tooltip={`切到 ${item.id} ${item.title}`}
+                        data-tooltip-pos="bottom"
                       >
                         <span className="focus-tab__code">{item.id}</span>
                         <span className="focus-tab__title">{item.title}</span>

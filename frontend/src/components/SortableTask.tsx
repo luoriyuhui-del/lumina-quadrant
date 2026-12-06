@@ -43,6 +43,7 @@ export function SortableTask({
         ref={setActivatorNodeRef}
         variant="text"
         className="task-drag-handle"
+        data-cursor="drag"
         {...attributes}
         {...listeners}
         aria-label={`拖动 ${task.title}`}

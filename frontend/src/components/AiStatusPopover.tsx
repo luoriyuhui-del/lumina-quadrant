@@ -63,11 +63,12 @@ export function AiStatusPopover() {
     <div className="ai-status-wrap" ref={wrapRef}>
       <button
         type="button"
-        className="ai-status-trigger"
+        className="ai-status-trigger has-tooltip"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         aria-label="查看 AI 引擎状态与配额"
-        title={label}
+        data-tooltip={`${label} · 点击查看配额`}
+        data-tooltip-pos="right"
       >
         <span
           className={`ai-status-dot${isLive ? ' ai-status-dot--live' : ''}`}

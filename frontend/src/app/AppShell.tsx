@@ -148,9 +148,16 @@ export function AppShell() {
                 key={link.to}
                 to={link.to}
                 aria-label={link.label}
-                title={link.label}
+                data-tooltip={collapsed ? link.label : undefined}
+                data-tooltip-pos="right"
                 className={({ isActive }) =>
-                  isActive ? 'nav__item nav__item--active' : 'nav__item'
+                  [
+                    'nav__item',
+                    isActive ? 'nav__item--active' : '',
+                    collapsed ? 'has-tooltip' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')
                 }
               >
                 <Icon size={15} aria-hidden="true" />
@@ -162,12 +169,13 @@ export function AppShell() {
 
         <button
           type="button"
-          className="sidebar__toggle"
+          className="sidebar__toggle has-tooltip"
           onClick={() => setCollapsed((current) => !current)}
           aria-expanded={!collapsed}
           aria-controls="main-navigation"
           aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
-          title={collapsed ? '展开侧栏（[）' : '收起侧栏（[）'}
+          data-tooltip={collapsed ? '展开侧栏（[）' : '收起侧栏（[）'}
+          data-tooltip-pos="right"
         >
           {collapsed ? (
             <CaretRight size={12} aria-hidden="true" />
@@ -212,7 +220,7 @@ export function AppShell() {
           <div className="sidebar__actions">
             <Button
               variant="text"
-              className={`icon-button${calmMode ? ' icon-button--calm-on' : ''}`}
+              className={`icon-button has-tooltip${calmMode ? ' icon-button--calm-on' : ''}`}
               onClick={toggleCalmMode}
               aria-pressed={calmMode}
               aria-label={
@@ -220,7 +228,8 @@ export function AppShell() {
                   ? '关闭静谧模式，恢复微交互动效'
                   : '开启静谧模式，减弱装饰动效'
               }
-              title={calmMode ? '静谧模式（已开启）' : '动效模式（点击开启静谧）'}
+              data-tooltip={calmMode ? '静谧模式（已开启）' : '开启静谧模式'}
+              data-tooltip-pos="top"
             >
               {calmMode ? (
                 <Leaf size={15} aria-hidden="true" />
@@ -230,14 +239,15 @@ export function AppShell() {
             </Button>
             <Button
               variant="text"
-              className="icon-button"
+              className="icon-button has-tooltip"
               onClick={() =>
                 setTheme((current) => (current === 'dark' ? 'light' : 'dark'))
               }
               aria-label={
                 theme === 'dark' ? '切换到纸本主题' : '切换到墨色主题'
               }
-              title={theme === 'dark' ? '纸本主题' : '墨色主题'}
+              data-tooltip={theme === 'dark' ? '切换纸本浅色' : '切换墨色深色'}
+              data-tooltip-pos="top"
             >
               {theme === 'dark' ? (
                 <Sun size={15} aria-hidden="true" />
@@ -247,11 +257,12 @@ export function AppShell() {
             </Button>
             <Button
               variant="text"
-              className="icon-button"
+              className="icon-button has-tooltip"
               loading={loggingOut}
               onClick={signOut}
               aria-label="退出登录"
-              title="退出登录"
+              data-tooltip="退出登录"
+              data-tooltip-pos="top"
             >
               <SignOut size={15} aria-hidden="true" />
             </Button>

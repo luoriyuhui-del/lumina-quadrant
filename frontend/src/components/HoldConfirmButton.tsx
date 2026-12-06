@@ -176,6 +176,7 @@ export function HoldConfirmButton({
       type="button"
       className={[
         'hold-confirm',
+        'has-tooltip',
         `hold-confirm--${variant}`,
         `hold-confirm--${size}`,
         holding ? 'is-holding' : '',
@@ -186,9 +187,11 @@ export function HoldConfirmButton({
         .join(' ')}
       style={style}
       disabled={disabled || isBusy}
+      data-cursor="hold"
       aria-busy={isBusy}
       aria-label={ariaLabel ?? `${label}（长按 ${Math.round(durationMs / 100) / 10} 秒确认）`}
-      title={title ?? `按住 ${Math.round(durationMs / 100) / 10} 秒立即执行`}
+      data-tooltip={title ?? `按住 ${Math.round(durationMs / 100) / 10} 秒立即执行`}
+      data-tooltip-pos="top"
       onPointerDown={onPointerDown}
       onPointerUp={cancel}
       onPointerLeave={cancel}

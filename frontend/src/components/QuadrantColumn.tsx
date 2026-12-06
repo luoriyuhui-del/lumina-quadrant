@@ -64,20 +64,26 @@ export function QuadrantColumn({
       className={`quadrant quadrant--${id}${isOver ? ' quadrant--over' : ''}${tasks.length === 0 ? ' quadrant--empty' : ''}`}
       data-quadrant={id}
       aria-labelledby={`quadrant-${id}`}
-      title={detail}
     >
       <header className="quadrant__header">
-        <span className="quadrant__code">{id}</span>
+        <span
+          className="quadrant__code has-tooltip"
+          data-tooltip={`${id} · ${detail}`}
+          data-tooltip-pos="bottom"
+        >
+          {id}
+        </span>
         <h2 id={`quadrant-${id}`}>{title}</h2>
         <div className="quadrant__header-actions">
           <span className="quadrant__count">{tasks.length} 项</span>
           {onFocus && (
             <button
               type="button"
-              className="quadrant__focus"
+              className="quadrant__focus has-tooltip"
               onClick={() => onFocus(id)}
               aria-label={`聚焦 ${id} ${title}`}
-              title={`聚焦这一格`}
+              data-tooltip="聚焦这一格"
+              data-tooltip-pos="bottom"
             >
               <ArrowsOutSimple size={11} aria-hidden="true" />
             </button>

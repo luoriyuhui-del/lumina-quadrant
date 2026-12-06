@@ -10,6 +10,8 @@ import {
 } from '../app/focusSession'
 import { Button } from './Button'
 import { HoldToPause } from './HoldToPause'
+import { MagneticWrap } from './MagneticWrap'
+import { RotaryDial } from './RotaryDial'
 
 /** 启动档：只要求两分钟，低到拒绝它比答应它还费劲。 */
 const WARMUP_SECONDS = 2 * 60
@@ -69,6 +71,7 @@ export function FocusTimer({
   const [doneIds, setDoneIds] = useState<number[]>([])
   const [skipped, setSkipped] = useState<number[]>([])
   const [clock, setClock] = useState<FocusClock>(() => restore(pinnedTaskId))
+  const [dialMinutes, setDialMinutes] = useState(2)
   const sessionLoggedRef = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -277,38 +280,57 @@ export function FocusTimer({
               >
                 <X size={16} aria-hidden="true" />
               </button>
-              <div
-                className="focus-timer__clock focus-timer__clock--idle"
-                aria-live="off"
-              >
-                {format(WARMUP_SECONDS)}
-              </div>
+              <RotaryDial
+                value={dialMinutes}
+                min={2}
+                max={90}
+                label="旋转调节专注分钟数"
+                onChange={setDialMinutes}
+              />
               <p className="focus-timer__lead">
-                两分钟。坐下、打开文件、写第一行，就这么多。
+                {dialMinutes <= 5
+                  ? '两分钟。坐下、打开文件、写第一行，就这么多。'
+                  : `旋转表盘微调，给这件事一段专属的 ${dialMinutes} 分钟。`}
               </p>
               <div className="focus-timer__controls">
-                <Button
-                  variant="primary"
-                  className="focus-timer__go"
-                  onClick={() => start(WARMUP_SECONDS, 'warmup')}
-                  autoFocus
-                >
-                  <Play size={17} aria-hidden="true" />
-                  先做 2 分钟
-                </Button>
+                <MagneticWrap maxOffset={5}>
+                  <Button
+                    variant="primary"
+                    className="focus-timer__go"
+                    onClick={() =>
+                      start(
+                        dialMinutes * 60,
+                        dialMinutes <= 5 ? 'warmup' : 'focus',
+                      )
+                    }
+                    autoFocus
+                  >
+                    <Play size={17} aria-hidden="true" />
+                    {dialMinutes === 2
+                      ? '先做 2 分钟'
+                      : `开始 ${dialMinutes} 分钟专注`}
+                  </Button>
+                </MagneticWrap>
               </div>
               <div className="focus-timer__presets">
-                <span>或者直接给</span>
+                <span>快捷档位</span>
                 <button
                   type="button"
-                  onClick={() => start(FOCUS_SECONDS, 'focus')}
+                  onClick={() => setDialMinutes(2)}
+                >
+                  2 分钟
+                </button>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={() => setDialMinutes(25)}
                 >
                   25 分钟
                 </button>
                 <span>·</span>
                 <button
                   type="button"
-                  onClick={() => start(LONG_SECONDS, 'focus')}
+                  onClick={() => setDialMinutes(45)}
                 >
                   45 分钟
                 </button>

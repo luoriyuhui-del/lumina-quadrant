@@ -3,6 +3,7 @@ import { PencilSimple, Timer } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
 import type { Quadrant, Task, TaskStatus } from '../api/types'
 import { formatDate } from '../app/dates'
+import { toast } from '../app/toast'
 import { Button } from './Button'
 import { StuckPrompt } from './StuckPrompt'
 
@@ -63,6 +64,38 @@ export function TaskItem({
     try {
       await api.taskAction(task.id, name)
       onChanged()
+      if (name === 'complete') {
+        toast.success('已完成任务', task.title)
+      } else if (name === 'start') {
+        toast.info(
+          '已开始推进',
+          task.title,
+          onStartFocus
+            ? {
+                action: {
+                  label: '去专注',
+                  onClick: () =>
+                    onStartFocus({ ...task, status: 'IN_PROGRESS' }),
+                },
+              }
+            : undefined,
+        )
+      } else if (name === 'postpone') {
+        toast.info('已顺延至明天', task.title)
+      } else if (name === 'reopen') {
+        toast.success('已重新打开', task.title)
+      } else if (name === 'cancel') {
+        toast.info('已取消任务', task.title, {
+          action: {
+            label: '撤销',
+            onClick: async () => {
+              await api.taskAction(task.id, 'reopen')
+              onChanged()
+              toast.success('已恢复待办', task.title)
+            },
+          },
+        })
+      }
     } catch (reason) {
       setError(
         reason instanceof ApiError ? reason.message : '操作未完成，请重试。',
@@ -87,9 +120,12 @@ export function TaskItem({
             {onStartFocus && isOpen && (
               <Button
                 variant="text"
-                className="icon-button icon-button--focus"
+                className="icon-button icon-button--focus has-tooltip"
                 onClick={() => onStartFocus(task)}
                 aria-label={`专注 ${task.title}`}
+                data-tooltip="打开专注计时"
+                data-tooltip-pos="bottom"
+                data-tooltip-align="end"
               >
                 <Timer size={14} aria-hidden="true" />
                 <span>专注</span>
@@ -181,8 +217,10 @@ export function TaskItem({
           <div className="task-row__actions">
             {task.status === 'TODO' && (
               <Button
+                className="has-tooltip"
                 loading={busy === 'start'}
                 onClick={() => action('start')}
+                data-tooltip="标记为进行中"
               >
                 开始
               </Button>

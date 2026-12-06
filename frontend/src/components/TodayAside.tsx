@@ -86,9 +86,11 @@ export function TodayAside({
               const isToday = item.date === todayKey
               return (
                 <div
-                  className={`week-strip__col${isToday ? ' week-strip__col--today' : ''}`}
+                  className={`week-strip__col has-tooltip${isToday ? ' week-strip__col--today' : ''}`}
                   key={item.date}
-                  title={`${item.date}：完成 ${item.completedCount} 项${item.reviewed ? '，已复盘' : ''}`}
+                  data-tooltip={`${item.date}：完成 ${item.completedCount} 项${item.reviewed ? '，已复盘' : ''}`}
+                  data-tooltip-pos="top"
+                  data-tooltip-align="end"
                 >
                   <span
                     className="week-strip__bar"

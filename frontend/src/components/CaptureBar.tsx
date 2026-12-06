@@ -8,6 +8,7 @@ import {
 import { PaperPlaneTilt, PencilSimple, Sparkle } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
 import { todayInShanghai } from '../app/dates'
+import { toast } from '../app/toast'
 import type { CaptureParseResponse, Quadrant, Task } from '../api/types'
 import { Button } from './Button'
 import { AiCapturePreview } from './AiCapturePreview'
@@ -53,6 +54,10 @@ export function CaptureBar({
     try {
       const parsed = await api.aiCaptureParse(value)
       setPreview(parsed)
+      toast.ai(
+        'AI 拆解完成',
+        `已识别 ${parsed.items.length} 条任务建议，请确认后入格`,
+      )
     } catch (reason) {
       setError(
         reason instanceof ApiError ? reason.message : 'AI 拆解失败，请重试。',
@@ -90,6 +95,7 @@ export function CaptureBar({
       setTitle('')
       setNotice(`已放入「${target.label}」`)
       window.setTimeout(() => setNotice(null), 2200)
+      toast.success(`已记入 ${target.id}`, created.title)
       onCreated(created)
     } catch (reason) {
       setError(
@@ -154,13 +160,14 @@ export function CaptureBar({
               <button
                 key={item.id}
                 type="button"
-                className={`quad-pick quad-pick--${item.id} ${
+                className={`quad-pick quad-pick--${item.id} has-tooltip ${
                   quadrant === item.id ? 'quad-pick--on' : ''
                 }`}
                 onClick={() => setQuadrant(item.id)}
                 aria-pressed={quadrant === item.id}
                 aria-label={`放入 ${item.id} ${item.label}`}
-                title={`${item.id} ${item.label}`}
+                data-tooltip={`${item.id} ${item.label}`}
+                data-tooltip-pos="bottom"
               >
                 {item.id}
               </button>
@@ -169,13 +176,14 @@ export function CaptureBar({
         )}
         <button
           type="button"
-          className={`capture__mode-toggle${aiMode ? ' is-active' : ''}`}
+          className={`capture__mode-toggle has-tooltip${aiMode ? ' is-active' : ''}`}
           aria-pressed={aiMode}
           onClick={() => {
             setAiMode((current) => !current)
             setError(null)
           }}
-          title="切换 AI 自动拆解分象限模式"
+          data-tooltip="切换 AI 自动拆解分象限模式"
+          data-tooltip-pos="bottom"
         >
           <Sparkle size={13} aria-hidden="true" />
           AI 拆解
@@ -186,7 +194,10 @@ export function CaptureBar({
         <Button
           type="submit"
           variant="primary"
-          className="capture__submit"
+          className="capture__submit has-tooltip"
+          data-tooltip={aiMode ? '执行 AI 智能拆解' : '回车直接入格（Ctrl+Enter AI 拆解）'}
+          data-tooltip-pos="bottom"
+          data-tooltip-align="end"
           loading={busy}
         >
           {aiMode ? (
@@ -217,12 +228,13 @@ export function CaptureBar({
           onConfirmed={(count, futureCount) => {
             setPreview(null)
             setTitle('')
-            setNotice(
+            const summary =
               futureCount > 0
                 ? `已批量放入 ${count} 项（其中 ${futureCount} 项为未来排期，可在「筛选 → 清除筛选」中查看全部）`
-                : `已批量放入 ${count} 项任务`,
-            )
+                : `已批量放入 ${count} 项任务`
+            setNotice(summary)
             window.setTimeout(() => setNotice(null), 4500)
+            toast.ai('已写入四象限', summary)
             onCreated()
           }}
         />

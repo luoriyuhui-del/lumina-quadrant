@@ -34,6 +34,7 @@ export function ContributionHeatmap({
   const gridStart = start - ((start + 4) % 7)
   const weeks = Math.ceil((end - gridStart + 1) / 7)
   const [cell, setCell] = useState(MIN_CELL + 2)
+  const [hovered, setHovered] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -140,19 +141,26 @@ export function ContributionHeatmap({
             </span>
           ))}
 
-          {cells.map((cell) => (
-            <span
-              key={cell.date}
-              className={`heatmap__cell heatmap__cell--l${cell.level}${cell.date === endDate ? ' heatmap__cell--today' : ''}`}
-              style={{ gridColumn: 2 + cell.column, gridRow: 2 + cell.row }}
-              title={`${cell.date}：完成 ${cell.count} 项${cell.reviewed ? ' · 已复盘' : ''}`}
-              aria-hidden="true"
-            />
-          ))}
+          {cells.map((cell) => {
+            const label = `${cell.date}：完成 ${cell.count} 项${cell.reviewed ? ' · 已复盘' : ''}`
+            return (
+              <span
+                key={cell.date}
+                className={`heatmap__cell heatmap__cell--l${cell.level}${cell.date === endDate ? ' heatmap__cell--today' : ''}`}
+                style={{ gridColumn: 2 + cell.column, gridRow: 2 + cell.row }}
+                onMouseEnter={() => setHovered(label)}
+                onMouseLeave={() => setHovered(null)}
+                aria-hidden="true"
+              />
+            )
+          })}
         </div>
       </div>
 
       <div className="heatmap__legend" aria-hidden="true">
+        <span className="heatmap__hover-readout">
+          {hovered ?? '悬停方块查看当日记录'}
+        </span>
         <span>少</span>
         {[0, 1, 2, 3, 4].map((level) => (
           <i

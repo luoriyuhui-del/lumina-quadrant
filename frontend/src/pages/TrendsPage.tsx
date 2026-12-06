@@ -8,6 +8,7 @@ import { PageHeader } from '../components/PageHeader'
 import { ErrorState, LoadingState } from '../components/AsyncState'
 import { Button } from '../components/Button'
 import { ContributionHeatmap } from '../components/ContributionHeatmap'
+import { HorizontalScrollStrip } from '../components/HorizontalScrollStrip'
 
 const ALLOWED_WINDOWS = [7, 30, 90] as const
 
@@ -44,6 +45,9 @@ export function TrendsPage() {
     0
   const breakdown = data?.quadrantBreakdown ?? { Q1: 0, Q2: 0, Q3: 0, Q4: 0 }
   const maxQuadrant = Math.max(1, ...Object.values(breakdown))
+  const topQuadrant = QUADRANT_META.reduce((best, current) =>
+    (breakdown[current.id] ?? 0) > (breakdown[best.id] ?? 0) ? current : best,
+  )
 
   return (
     <>
@@ -78,6 +82,45 @@ export function TrendsPage() {
               {reviewCount} 份复盘。
             </p>
           </div>
+
+          <HorizontalScrollStrip
+            label="核心效能指标"
+            className="trend-kpi-strip"
+          >
+            <article className="trend-kpi">
+              <span className="trend-kpi__label">近 {days} 天完成</span>
+              <strong className="trend-kpi__value num">
+                {totalCompleted} 项
+              </strong>
+              <span className="trend-kpi__sub">按真实完成日期统计</span>
+            </article>
+            <article className="trend-kpi">
+              <span className="trend-kpi__label">累计沉浸专注</span>
+              <strong className="trend-kpi__value num">
+                {totalFocus} 分钟
+              </strong>
+              <span className="trend-kpi__sub">
+                约 {(totalFocus / 60).toFixed(1)} 小时深度推进
+              </span>
+            </article>
+            <article className="trend-kpi">
+              <span className="trend-kpi__label">已沉淀复盘</span>
+              <strong className="trend-kpi__value num">
+                {reviewCount} 份
+              </strong>
+              <span className="trend-kpi__sub">覆盖 {days} 天周期</span>
+            </article>
+            <article className="trend-kpi">
+              <span className="trend-kpi__label">主力产出象限</span>
+              <strong className="trend-kpi__value">
+                {topQuadrant.id}
+              </strong>
+              <span className="trend-kpi__sub">
+                {topQuadrant.label.slice(3)} · {breakdown[topQuadrant.id] ?? 0}{' '}
+                项
+              </span>
+            </article>
+          </HorizontalScrollStrip>
 
           <section className="chart-section" aria-labelledby="heatmap-title">
             <h2 id="heatmap-title">过去一年</h2>

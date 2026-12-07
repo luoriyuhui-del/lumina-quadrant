@@ -14,6 +14,7 @@ import com.luminaquadrant.auth.OwnerAccountInitializer;
 import com.luminaquadrant.auth.UserEntity;
 import com.luminaquadrant.auth.UserMapper;
 import com.luminaquadrant.focus.FocusSessionMapper;
+import com.luminaquadrant.restday.RestDayMapper;
 import com.luminaquadrant.review.DailyReviewMapper;
 import com.luminaquadrant.review.WeeklyReviewMapper;
 import com.luminaquadrant.task.TaskEntity;
@@ -54,6 +55,7 @@ class AiControllerIntegrationTest {
   @MockitoBean private FocusSessionMapper focusSessionMapper;
   @MockitoBean private DailyReviewMapper dailyReviewMapper;
   @MockitoBean private WeeklyReviewMapper weeklyReviewMapper;
+  @MockitoBean private RestDayMapper restDayMapper;
   @MockitoBean private AiInvocationMapper aiInvocationMapper;
 
   @BeforeEach
@@ -70,6 +72,8 @@ class AiControllerIntegrationTest {
     when(focusSessionMapper.selectList(any())).thenReturn(List.of());
     when(dailyReviewMapper.selectList(any())).thenReturn(List.of());
     when(weeklyReviewMapper.selectOne(any())).thenReturn(null);
+    when(restDayMapper.selectOne(any())).thenReturn(null);
+    when(restDayMapper.selectList(any())).thenReturn(List.of());
   }
 
   @Test

@@ -11,4 +11,16 @@ public record TrendsResponse(
     LocalDate endDate,
     int totalFocusMinutes,
     Map<Quadrant, Integer> quadrantBreakdown,
-    List<TrendDayResponse> items) {}
+    List<TrendDayResponse> items,
+    FlowWindowProfile flowProfile) {
+
+  public TrendsResponse(
+      int days,
+      LocalDate startDate,
+      LocalDate endDate,
+      int totalFocusMinutes,
+      Map<Quadrant, Integer> quadrantBreakdown,
+      List<TrendDayResponse> items) {
+    this(days, startDate, endDate, totalFocusMinutes, quadrantBreakdown, items, null);
+  }
+}

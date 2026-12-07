@@ -12,6 +12,7 @@ import com.luminaquadrant.auth.OwnerAccountInitializer;
 import com.luminaquadrant.auth.UserEntity;
 import com.luminaquadrant.auth.UserMapper;
 import com.luminaquadrant.focus.FocusSessionMapper;
+import com.luminaquadrant.restday.RestDayMapper;
 import com.luminaquadrant.task.TaskMapper;
 import java.time.Clock;
 import java.time.Instant;
@@ -46,6 +47,7 @@ class ReviewStatisticsIntegrationTest {
   @MockitoBean private DailyReviewMapper reviewMapper;
   @MockitoBean private FocusSessionMapper focusSessionMapper;
   @MockitoBean private WeeklyReviewMapper weeklyReviewMapper;
+  @MockitoBean private RestDayMapper restDayMapper;
 
   @BeforeEach
   void setUp() {
@@ -57,6 +59,7 @@ class ReviewStatisticsIntegrationTest {
     when(taskMapper.selectList(any())).thenReturn(List.of());
     when(reviewMapper.selectList(any())).thenReturn(List.of());
     when(focusSessionMapper.selectList(any())).thenReturn(List.of());
+    when(restDayMapper.selectList(any())).thenReturn(List.of());
   }
 
   @Test

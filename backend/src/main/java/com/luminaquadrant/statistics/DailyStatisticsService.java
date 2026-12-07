@@ -78,6 +78,105 @@ public class DailyStatisticsService {
     return counts;
   }
 
+  /** 按上海时区 4 个时段聚合专注时长、任务完成数与 Q2 高价值产出，生成个人黄金心流窗口画像。 */
+  public FlowWindowProfile flowWindowProfile(Long userId, LocalDate startDate, LocalDate endDate) {
+    Instant start = startDate.atStartOfDay(TaskService.BUSINESS_ZONE).toInstant();
+    Instant endExclusive = endDate.plusDays(1).atStartOfDay(TaskService.BUSINESS_ZONE).toInstant();
+
+    int[] focusSeconds = new int[4];
+    int[] completedCounts = new int[4];
+    int[] q2Counts = new int[4];
+    int sampleCount = 0;
+
+    if (focusSessionMapper != null) {
+      List<FocusSessionEntity> sessions =
+          focusSessionMapper.selectList(
+              Wrappers.<FocusSessionEntity>lambdaQuery()
+                  .eq(FocusSessionEntity::getUserId, userId)
+                  .ge(FocusSessionEntity::getStartedAt, start)
+                  .lt(FocusSessionEntity::getStartedAt, endExclusive));
+      if (sessions != null) {
+        for (FocusSessionEntity session : sessions) {
+          if (session.getStartedAt() == null || session.getActualSeconds() == null) {
+            continue;
+          }
+          if (session.getActualSeconds() <= 0) {
+            continue;
+          }
+          int bucket =
+              bucketOfHour(session.getStartedAt().atZone(TaskService.BUSINESS_ZONE).getHour());
+          focusSeconds[bucket] += session.getActualSeconds();
+          sampleCount++;
+        }
+      }
+    }
+
+    List<TaskEntity> tasks = queryTasksInRange(userId, startDate, endDate);
+    for (TaskEntity task : tasks) {
+      if (task.getStatus() != TaskStatus.COMPLETED || task.getCompletedAt() == null) {
+        continue;
+      }
+      var zoned = task.getCompletedAt().atZone(TaskService.BUSINESS_ZONE);
+      LocalDate completedDate = zoned.toLocalDate();
+      if (completedDate.isBefore(startDate) || completedDate.isAfter(endDate)) {
+        continue;
+      }
+      int bucket = bucketOfHour(zoned.getHour());
+      completedCounts[bucket]++;
+      Quadrant quadrant =
+          Quadrant.from(
+              Boolean.TRUE.equals(task.getImportant()), Boolean.TRUE.equals(task.getUrgent()));
+      if (quadrant == Quadrant.Q2) {
+        q2Counts[bucket]++;
+      }
+      sampleCount++;
+    }
+
+    String[] keys = {"MORNING", "AFTERNOON", "EVENING", "LATE_NIGHT"};
+    String[] labels = {"清晨与上午", "午后推进", "晚间沉淀", "深夜静思"};
+    String[] ranges = {"06:00–12:00", "12:00–18:00", "18:00–24:00", "00:00–06:00"};
+
+    List<FlowWindowSlot> slots = new java.util.ArrayList<>(4);
+    FlowWindowSlot best = null;
+    for (int i = 0; i < 4; i++) {
+      int minutes = FocusSessionService.secondsToMinutes(focusSeconds[i]);
+      int score = minutes + completedCounts[i] * 15 + q2Counts[i] * 10;
+      FlowWindowSlot slot =
+          new FlowWindowSlot(
+              keys[i], labels[i], ranges[i], minutes, completedCounts[i], q2Counts[i], score);
+      slots.add(slot);
+      if (best == null || slot.score() > best.score()) {
+        best = slot;
+      }
+    }
+
+    if (sampleCount < FlowWindowProfile.REQUIRED_SAMPLES || best == null || best.score() == 0) {
+      return FlowWindowProfile.locked(sampleCount, slots);
+    }
+
+    String q2Hint = best.q2CompletedCount() > 0 ? " · Q2 " + best.q2CompletedCount() + " 项" : "";
+    String insight =
+        String.format(
+            "%s表现最佳 · 完成 %d 项 · 专注 %d 分钟%s",
+            best.label(), best.completedCount(), best.focusMinutes(), q2Hint);
+
+    return new FlowWindowProfile(
+        true,
+        sampleCount,
+        FlowWindowProfile.REQUIRED_SAMPLES,
+        best.key(),
+        best.label() + "（" + best.rangeLabel() + "）",
+        insight,
+        slots);
+  }
+
+  private static int bucketOfHour(int hour) {
+    if (hour >= 6 && hour < 12) return 0;
+    if (hour >= 12 && hour < 18) return 1;
+    if (hour >= 18) return 2;
+    return 3;
+  }
+
   public static Map<Quadrant, Integer> emptyQuadrantBreakdown() {
     Map<Quadrant, Integer> counts = new EnumMap<>(Quadrant.class);
     for (Quadrant quadrant : Quadrant.values()) {

@@ -11,10 +11,16 @@ public record TrendDayResponse(
     BigDecimal importantCompletionRatio,
     int overdueCount,
     int focusMinutes,
-    boolean reviewed) {
+    boolean reviewed,
+    boolean restDay) {
 
   public static TrendDayResponse of(
       java.time.LocalDate date, DailyStatistics statistics, boolean reviewed) {
+    return of(date, statistics, reviewed, false);
+  }
+
+  public static TrendDayResponse of(
+      java.time.LocalDate date, DailyStatistics statistics, boolean reviewed, boolean restDay) {
     BigDecimal importantRatio =
         statistics.completedCount() == 0
             ? null
@@ -32,6 +38,7 @@ public record TrendDayResponse(
         importantRatio,
         statistics.overdueCount(),
         statistics.focusMinutes(),
-        reviewed);
+        reviewed,
+        restDay);
   }
 }

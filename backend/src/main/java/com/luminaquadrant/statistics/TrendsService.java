@@ -2,6 +2,7 @@ package com.luminaquadrant.statistics;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.luminaquadrant.common.api.ApiException;
+import com.luminaquadrant.restday.RestDayService;
 import com.luminaquadrant.review.DailyReviewEntity;
 import com.luminaquadrant.review.DailyReviewMapper;
 import com.luminaquadrant.task.Quadrant;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -23,13 +25,24 @@ public class TrendsService {
 
   private final DailyStatisticsService statisticsService;
   private final DailyReviewMapper reviewMapper;
+  private final RestDayService restDayService;
   private final Clock clock;
+
+  @Autowired
+  public TrendsService(
+      DailyStatisticsService statisticsService,
+      DailyReviewMapper reviewMapper,
+      RestDayService restDayService,
+      Clock clock) {
+    this.statisticsService = statisticsService;
+    this.reviewMapper = reviewMapper;
+    this.restDayService = restDayService;
+    this.clock = clock;
+  }
 
   public TrendsService(
       DailyStatisticsService statisticsService, DailyReviewMapper reviewMapper, Clock clock) {
-    this.statisticsService = statisticsService;
-    this.reviewMapper = reviewMapper;
-    this.clock = clock;
+    this(statisticsService, reviewMapper, null, clock);
   }
 
   public TrendsResponse get(Long userId, int days) {
@@ -56,14 +69,22 @@ public class TrendsService {
             .stream()
             .map(DailyReviewEntity::getReviewDate)
             .collect(Collectors.toSet());
+    Set<LocalDate> restDates =
+        restDayService == null ? Set.of() : restDayService.datesInRange(userId, startDate, endDate);
     List<TrendDayResponse> items =
         statistics.entrySet().stream()
             .map(
                 entry ->
                     TrendDayResponse.of(
-                        entry.getKey(), entry.getValue(), reviewDates.contains(entry.getKey())))
+                        entry.getKey(),
+                        entry.getValue(),
+                        reviewDates.contains(entry.getKey()),
+                        restDates.contains(entry.getKey())))
             .toList();
     int totalFocusMinutes = items.stream().mapToInt(TrendDayResponse::focusMinutes).sum();
-    return new TrendsResponse(days, startDate, endDate, totalFocusMinutes, breakdown, items);
+    FlowWindowProfile flowProfile =
+        days <= 90 ? statisticsService.flowWindowProfile(userId, startDate, endDate) : null;
+    return new TrendsResponse(
+        days, startDate, endDate, totalFocusMinutes, breakdown, items, flowProfile);
   }
 }

@@ -1,6 +1,7 @@
 package com.luminaquadrant.ai;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.luminaquadrant.restday.RestDayService;
 import com.luminaquadrant.review.DailyReviewEntity;
 import com.luminaquadrant.review.DailyReviewMapper;
 import com.luminaquadrant.review.WeeklyReviewResponse;
@@ -14,6 +15,7 @@ import com.luminaquadrant.task.TaskService;
 import com.luminaquadrant.task.TaskStatus;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -28,16 +30,28 @@ public class AiContextAssembler {
   private final DailyStatisticsService statisticsService;
   private final DailyReviewMapper dailyReviewMapper;
   private final WeeklyReviewService weeklyReviewService;
+  private final RestDayService restDayService;
+
+  @Autowired
+  public AiContextAssembler(
+      TaskMapper taskMapper,
+      DailyStatisticsService statisticsService,
+      DailyReviewMapper dailyReviewMapper,
+      WeeklyReviewService weeklyReviewService,
+      RestDayService restDayService) {
+    this.taskMapper = taskMapper;
+    this.statisticsService = statisticsService;
+    this.dailyReviewMapper = dailyReviewMapper;
+    this.weeklyReviewService = weeklyReviewService;
+    this.restDayService = restDayService;
+  }
 
   public AiContextAssembler(
       TaskMapper taskMapper,
       DailyStatisticsService statisticsService,
       DailyReviewMapper dailyReviewMapper,
       WeeklyReviewService weeklyReviewService) {
-    this.taskMapper = taskMapper;
-    this.statisticsService = statisticsService;
-    this.dailyReviewMapper = dailyReviewMapper;
-    this.weeklyReviewService = weeklyReviewService;
+    this(taskMapper, statisticsService, dailyReviewMapper, weeklyReviewService, null);
   }
 
   public String buildCaptureUserPrompt(LocalDate today, String rawInput) {
@@ -93,11 +107,13 @@ public class AiContextAssembler {
             .map(TaskEntity::getTitle)
             .limit(8)
             .toList();
+    boolean isRestDay = restDayService != null && restDayService.isRestDay(userId, date);
+    String restLine = isRestDay ? "\n当日状态：用户已主动开启「休整日」模式充电，请用温和肯定的口吻总结，切勿催促未完成或逾期任务。" : "";
     String prompt =
         INJECTION_GUARD
             + "\n<user_input>\n"
             + String.format(
-                "复盘日期：%s%n当日计划数：%d%n实际完成数：%d%n重要完成数：%d%n当前逾期数：%d%n当日专注时长：%d 分钟%n已完成任务：%s%n逾期未完成任务：%s",
+                "复盘日期：%s%n当日计划数：%d%n实际完成数：%d%n重要完成数：%d%n当前逾期数：%d%n当日专注时长：%d 分钟%n已完成任务：%s%n逾期未完成任务：%s%s",
                 date,
                 stats.plannedCount(),
                 stats.completedCount(),
@@ -107,7 +123,8 @@ public class AiContextAssembler {
                 completedTitles.isEmpty()
                     ? "无"
                     : sanitizeUserData(String.join("；", completedTitles)),
-                overdueTitles.isEmpty() ? "无" : sanitizeUserData(String.join("；", overdueTitles)))
+                overdueTitles.isEmpty() ? "无" : sanitizeUserData(String.join("；", overdueTitles)),
+                restLine)
             + "\n</user_input>";
     return new DailyReviewContext(stats, completedTitles, overdueTitles, prompt);
   }

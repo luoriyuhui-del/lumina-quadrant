@@ -310,6 +310,7 @@ public class TaskService {
     }
     LambdaUpdateWrapper<TaskEntity> update = stateUpdate(userId, taskId, task.getStatus());
     update.set(TaskEntity::getStatus, TaskStatus.TODO);
+    update.set(TaskEntity::getStartedAt, null);
     update.set(TaskEntity::getCompletedAt, null);
     return applyStateUpdate(userId, taskId, update);
   }

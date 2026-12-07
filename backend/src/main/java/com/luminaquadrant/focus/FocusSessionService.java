@@ -2,6 +2,7 @@ package com.luminaquadrant.focus;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.luminaquadrant.common.api.ApiException;
+import com.luminaquadrant.sync.SyncEventHub;
 import com.luminaquadrant.task.TaskEntity;
 import com.luminaquadrant.task.TaskMapper;
 import com.luminaquadrant.task.TaskService;
@@ -12,6 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -24,12 +27,31 @@ public class FocusSessionService {
   private final FocusSessionMapper focusSessionMapper;
   private final TaskMapper taskMapper;
   private final Clock clock;
+  private final SyncEventHub syncEventHub;
+
+  @Autowired
+  public FocusSessionService(
+      FocusSessionMapper focusSessionMapper,
+      TaskMapper taskMapper,
+      Clock clock,
+      ObjectProvider<SyncEventHub> syncEventHubProvider) {
+    this(focusSessionMapper, taskMapper, clock, syncEventHubProvider.getIfAvailable());
+  }
 
   public FocusSessionService(
       FocusSessionMapper focusSessionMapper, TaskMapper taskMapper, Clock clock) {
+    this(focusSessionMapper, taskMapper, clock, (SyncEventHub) null);
+  }
+
+  FocusSessionService(
+      FocusSessionMapper focusSessionMapper,
+      TaskMapper taskMapper,
+      Clock clock,
+      SyncEventHub syncEventHub) {
     this.focusSessionMapper = focusSessionMapper;
     this.taskMapper = taskMapper;
     this.clock = clock;
+    this.syncEventHub = syncEventHub;
   }
 
   public FocusSessionResponse record(Long userId, CreateFocusSessionRequest request) {
@@ -68,6 +90,9 @@ public class FocusSessionService {
     entity.setStartedAt(startedAt);
     entity.setEndedAt(endedAt);
     focusSessionMapper.insert(entity);
+    if (syncEventHub != null) {
+      syncEventHub.publish(userId, "FOCUS", "RECORDED", entity.getId(), null);
+    }
     return FocusSessionResponse.from(entity);
   }
 

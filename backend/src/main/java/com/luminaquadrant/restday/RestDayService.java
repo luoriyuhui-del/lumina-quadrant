@@ -1,11 +1,14 @@
 package com.luminaquadrant.restday;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.luminaquadrant.sync.SyncEventHub;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -14,10 +17,22 @@ public class RestDayService {
 
   private final RestDayMapper restDayMapper;
   private final Clock clock;
+  private final SyncEventHub syncEventHub;
+
+  @Autowired
+  public RestDayService(
+      RestDayMapper restDayMapper, Clock clock, ObjectProvider<SyncEventHub> syncEventHubProvider) {
+    this(restDayMapper, clock, syncEventHubProvider.getIfAvailable());
+  }
 
   public RestDayService(RestDayMapper restDayMapper, Clock clock) {
+    this(restDayMapper, clock, (SyncEventHub) null);
+  }
+
+  RestDayService(RestDayMapper restDayMapper, Clock clock, SyncEventHub syncEventHub) {
     this.restDayMapper = restDayMapper;
     this.clock = clock;
+    this.syncEventHub = syncEventHub;
   }
 
   public RestDayResponse get(Long userId, LocalDate date) {
@@ -40,6 +55,9 @@ public class RestDayService {
               .eq(RestDayEntity::getId, existing.getId())
               .eq(RestDayEntity::getUserId, userId)
               .set(RestDayEntity::getNote, normalized));
+      if (syncEventHub != null) {
+        syncEventHub.publish(userId, "REST_DAY", "UPDATED", existing.getId(), date.toString());
+      }
       return RestDayResponse.from(existing);
     }
     RestDayEntity entity = new RestDayEntity();
@@ -48,6 +66,9 @@ public class RestDayService {
     entity.setNote(normalized);
     entity.setCreatedAt(clock.instant());
     restDayMapper.insert(entity);
+    if (syncEventHub != null) {
+      syncEventHub.publish(userId, "REST_DAY", "ENABLED", entity.getId(), date.toString());
+    }
     return RestDayResponse.from(entity);
   }
 
@@ -56,6 +77,9 @@ public class RestDayService {
         Wrappers.<RestDayEntity>lambdaQuery()
             .eq(RestDayEntity::getUserId, userId)
             .eq(RestDayEntity::getRestDate, date));
+    if (syncEventHub != null) {
+      syncEventHub.publish(userId, "REST_DAY", "DISABLED", null, date.toString());
+    }
     return RestDayResponse.inactive(date);
   }
 

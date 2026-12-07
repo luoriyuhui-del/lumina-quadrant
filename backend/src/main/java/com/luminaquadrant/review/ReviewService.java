@@ -2,7 +2,10 @@ package com.luminaquadrant.review;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.luminaquadrant.statistics.DailyStatisticsService;
+import com.luminaquadrant.sync.SyncEventHub;
 import java.time.LocalDate;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -11,10 +14,27 @@ public class ReviewService {
 
   private final DailyReviewMapper reviewMapper;
   private final DailyStatisticsService statisticsService;
+  private final SyncEventHub syncEventHub;
+
+  @Autowired
+  public ReviewService(
+      DailyReviewMapper reviewMapper,
+      DailyStatisticsService statisticsService,
+      ObjectProvider<SyncEventHub> syncEventHubProvider) {
+    this(reviewMapper, statisticsService, syncEventHubProvider.getIfAvailable());
+  }
 
   public ReviewService(DailyReviewMapper reviewMapper, DailyStatisticsService statisticsService) {
+    this(reviewMapper, statisticsService, (SyncEventHub) null);
+  }
+
+  ReviewService(
+      DailyReviewMapper reviewMapper,
+      DailyStatisticsService statisticsService,
+      SyncEventHub syncEventHub) {
     this.reviewMapper = reviewMapper;
     this.statisticsService = statisticsService;
+    this.syncEventHub = syncEventHub;
   }
 
   public DailyReviewResponse get(Long userId, LocalDate date) {
@@ -43,6 +63,9 @@ public class ReviewService {
               .set(
                   DailyReviewEntity::getTomorrowImprovement,
                   normalize(request.tomorrowImprovement())));
+    }
+    if (syncEventHub != null) {
+      syncEventHub.publish(userId, "REVIEW", "UPDATED", null, date.toString());
     }
     return get(userId, date);
   }

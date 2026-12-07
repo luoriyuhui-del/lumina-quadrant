@@ -7,6 +7,7 @@ import com.luminaquadrant.auth.OwnerProperties;
 import com.luminaquadrant.auth.OwnerUserDetailsService;
 import com.luminaquadrant.auth.UserMapper;
 import com.luminaquadrant.common.api.ApiErrorWriter;
+import com.luminaquadrant.sync.SyncClientContext;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -54,7 +55,8 @@ public class SecurityConfig {
     CorsConfiguration config = new CorsConfiguration();
     config.setAllowedOrigins(securityProperties.resolvedCorsAllowedOrigins());
     config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-    config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+    config.setAllowedHeaders(
+        List.of("Authorization", "Content-Type", "Accept", "X-Lumina-Client-Id", "Last-Event-ID"));
     config.setAllowCredentials(true);
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/**", config);
@@ -73,9 +75,11 @@ public class SecurityConfig {
         new SameOriginWriteFilter(securityProperties, errorWriter);
     BearerTokenAuthenticationFilter bearerFilter =
         new BearerTokenAuthenticationFilter(tokenService, userMapper);
+    SyncClientContext syncClientContext = new SyncClientContext();
 
     http.cors(Customizer.withDefaults())
         .csrf(csrf -> csrf.disable())
+        .addFilterBefore(syncClientContext, UsernamePasswordAuthenticationFilter.class)
         .addFilterBefore(sameOriginFilter, UsernamePasswordAuthenticationFilter.class)
         .addFilterBefore(bearerFilter, UsernamePasswordAuthenticationFilter.class)
         .authorizeHttpRequests(

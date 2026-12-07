@@ -3,6 +3,7 @@ package com.luminaquadrant.review;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.luminaquadrant.statistics.DailyStatistics;
 import com.luminaquadrant.statistics.DailyStatisticsService;
+import com.luminaquadrant.sync.SyncEventHub;
 import com.luminaquadrant.task.Quadrant;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -11,6 +12,8 @@ import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -20,14 +23,37 @@ public class WeeklyReviewService {
   private final WeeklyReviewMapper weeklyReviewMapper;
   private final DailyReviewMapper dailyReviewMapper;
   private final DailyStatisticsService statisticsService;
+  private final SyncEventHub syncEventHub;
+
+  @Autowired
+  public WeeklyReviewService(
+      WeeklyReviewMapper weeklyReviewMapper,
+      DailyReviewMapper dailyReviewMapper,
+      DailyStatisticsService statisticsService,
+      ObjectProvider<SyncEventHub> syncEventHubProvider) {
+    this(
+        weeklyReviewMapper,
+        dailyReviewMapper,
+        statisticsService,
+        syncEventHubProvider.getIfAvailable());
+  }
 
   public WeeklyReviewService(
       WeeklyReviewMapper weeklyReviewMapper,
       DailyReviewMapper dailyReviewMapper,
       DailyStatisticsService statisticsService) {
+    this(weeklyReviewMapper, dailyReviewMapper, statisticsService, (SyncEventHub) null);
+  }
+
+  WeeklyReviewService(
+      WeeklyReviewMapper weeklyReviewMapper,
+      DailyReviewMapper dailyReviewMapper,
+      DailyStatisticsService statisticsService,
+      SyncEventHub syncEventHub) {
     this.weeklyReviewMapper = weeklyReviewMapper;
     this.dailyReviewMapper = dailyReviewMapper;
     this.statisticsService = statisticsService;
+    this.syncEventHub = syncEventHub;
   }
 
   public WeeklyReviewResponse get(Long userId, LocalDate anyDateInWeek) {
@@ -57,6 +83,9 @@ public class WeeklyReviewService {
               .set(WeeklyReviewEntity::getHighlights, normalize(request.highlights()))
               .set(WeeklyReviewEntity::getBlockers, normalize(request.blockers()))
               .set(WeeklyReviewEntity::getNextWeekFocus, normalize(request.nextWeekFocus())));
+    }
+    if (syncEventHub != null) {
+      syncEventHub.publish(userId, "REVIEW", "UPDATED", null, weekStart.toString());
     }
     return get(userId, weekStart);
   }

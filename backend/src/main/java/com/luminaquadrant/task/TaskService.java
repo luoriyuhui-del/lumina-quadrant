@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.luminaquadrant.common.api.ApiException;
 import com.luminaquadrant.config.RedisProperties;
+import com.luminaquadrant.sync.SyncEventHub;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -45,18 +46,25 @@ public class TaskService {
   private final TaskDetailsService detailsService;
   private final RedisProperties redisProperties;
   private final StringRedisTemplate redisTemplate;
+  private final SyncEventHub syncEventHub;
 
   @Autowired
   public TaskService(
       TaskMapper taskMapper,
       Clock clock,
       RedisProperties redisProperties,
-      ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
-    this(taskMapper, clock, redisProperties, redisTemplateProvider.getIfAvailable());
+      ObjectProvider<StringRedisTemplate> redisTemplateProvider,
+      ObjectProvider<SyncEventHub> syncEventHubProvider) {
+    this(
+        taskMapper,
+        clock,
+        redisProperties,
+        redisTemplateProvider.getIfAvailable(),
+        syncEventHubProvider.getIfAvailable());
   }
 
   public TaskService(TaskMapper taskMapper, Clock clock) {
-    this(taskMapper, clock, disabledRedis(), (StringRedisTemplate) null);
+    this(taskMapper, clock, disabledRedis(), (StringRedisTemplate) null, null);
   }
 
   TaskService(
@@ -64,11 +72,21 @@ public class TaskService {
       Clock clock,
       RedisProperties redisProperties,
       StringRedisTemplate redisTemplate) {
+    this(taskMapper, clock, redisProperties, redisTemplate, null);
+  }
+
+  TaskService(
+      TaskMapper taskMapper,
+      Clock clock,
+      RedisProperties redisProperties,
+      StringRedisTemplate redisTemplate,
+      SyncEventHub syncEventHub) {
     this.taskMapper = taskMapper;
     this.clock = clock;
     this.detailsService = new TaskDetailsService(taskMapper, clock);
     this.redisProperties = redisProperties;
     this.redisTemplate = redisTemplate;
+    this.syncEventHub = syncEventHub;
   }
 
   public List<TaskResponse> list(
@@ -138,6 +156,7 @@ public class TaskService {
     if (!"never".equals(task.getRepeatFreq())) {
       invalidateRecurringCache(userId);
     }
+    publishTaskSync(userId, "CREATED", task.getId());
     return TaskResponse.from(task);
   }
 
@@ -177,6 +196,7 @@ public class TaskService {
       if (!"never".equals(task.getRepeatFreq())) {
         invalidateRecurringCache(userId);
       }
+      publishTaskSync(userId, "UPDATED", task.getId());
     }
     return TaskResponse.from(task);
   }
@@ -208,6 +228,7 @@ public class TaskService {
         .set(TaskEntity::getUrgent, task.getUrgent())
         .set(TaskEntity::getSortOrder, task.getSortOrder());
     taskMapper.update(null, update);
+    publishTaskSync(userId, "MOVED", taskId);
     return TaskResponse.from(task);
   }
 
@@ -218,6 +239,7 @@ public class TaskService {
                 .eq(TaskEntity::getId, taskId)
                 .eq(TaskEntity::getUserId, userId));
     if (deleted == 0) throw notFound();
+    publishTaskSync(userId, "DELETED", taskId);
   }
 
   public TodayTasksResponse today(Long userId) {
@@ -582,7 +604,14 @@ public class TaskService {
   private TaskResponse applyStateUpdate(
       Long userId, Long taskId, LambdaUpdateWrapper<TaskEntity> update) {
     if (taskMapper.update(null, update) == 0) throw invalidState();
+    publishTaskSync(userId, "STATUS_CHANGED", taskId);
     return get(userId, taskId);
+  }
+
+  private void publishTaskSync(Long userId, String action, Long taskId) {
+    if (syncEventHub != null) {
+      syncEventHub.publish(userId, "TASK", action, taskId, null);
+    }
   }
 
   private LambdaUpdateWrapper<TaskEntity> ownedUpdate(Long userId, Long taskId) {

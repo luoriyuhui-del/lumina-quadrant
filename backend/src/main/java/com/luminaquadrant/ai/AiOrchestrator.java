@@ -20,6 +20,7 @@ import com.luminaquadrant.common.api.ApiException;
 import com.luminaquadrant.review.DailyReviewMapper;
 import com.luminaquadrant.review.WeeklyReviewService;
 import com.luminaquadrant.statistics.DailyStatisticsService;
+import com.luminaquadrant.sync.SyncEventHub;
 import com.luminaquadrant.task.TaskEntity;
 import com.luminaquadrant.task.TaskMapper;
 import com.luminaquadrant.task.TaskService;
@@ -78,6 +79,12 @@ public class AiOrchestrator {
   private final Clock clock;
   private final ExecutorService streamExecutor = Executors.newVirtualThreadPerTaskExecutor();
   private final Semaphore streamPermits;
+  private SyncEventHub syncEventHub;
+
+  @Autowired(required = false)
+  void setSyncEventHub(SyncEventHub syncEventHub) {
+    this.syncEventHub = syncEventHub;
+  }
 
   @Autowired
   public AiOrchestrator(
@@ -210,6 +217,7 @@ public class AiOrchestrator {
             elapsedMs(startedNanos),
             null);
         morningBriefingCache.put(userId, date, parsed);
+        publishBriefingSync(userId, date);
         return parsed;
       } catch (ApiException exception) {
         circuitBreaker.recordFailure();
@@ -248,6 +256,7 @@ public class AiOrchestrator {
             elapsedMs(startedNanos),
             exception.getCode());
         morningBriefingCache.put(userId, date, fallback);
+        publishBriefingSync(userId, date);
         return fallback;
       }
     }
@@ -267,7 +276,14 @@ public class AiOrchestrator {
         elapsedMs(startedNanos),
         null);
     morningBriefingCache.put(userId, date, demoResponse);
+    publishBriefingSync(userId, date);
     return demoResponse;
+  }
+
+  private void publishBriefingSync(Long userId, LocalDate date) {
+    if (syncEventHub != null) {
+      syncEventHub.publish(userId, "BRIEFING", "UPDATED", null, date.toString());
+    }
   }
 
   public VoiceTranscribeResponse transcribeVoice(

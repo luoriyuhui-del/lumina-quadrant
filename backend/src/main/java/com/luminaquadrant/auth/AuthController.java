@@ -1,8 +1,11 @@
 package com.luminaquadrant.auth;
 
+import com.luminaquadrant.sync.SyncEventHub;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -19,10 +22,25 @@ public class AuthController {
 
   private final AuthService authService;
   private final AuthIpRateLimiter ipRateLimiter;
+  private final SyncEventHub syncEventHub;
+
+  @Autowired
+  public AuthController(
+      AuthService authService,
+      AuthIpRateLimiter ipRateLimiter,
+      ObjectProvider<SyncEventHub> syncEventHubProvider) {
+    this(authService, ipRateLimiter, syncEventHubProvider.getIfAvailable());
+  }
 
   public AuthController(AuthService authService, AuthIpRateLimiter ipRateLimiter) {
+    this(authService, ipRateLimiter, (SyncEventHub) null);
+  }
+
+  AuthController(
+      AuthService authService, AuthIpRateLimiter ipRateLimiter, SyncEventHub syncEventHub) {
     this.authService = authService;
     this.ipRateLimiter = ipRateLimiter;
+    this.syncEventHub = syncEventHub;
   }
 
   @PostMapping("/login")
@@ -55,6 +73,9 @@ public class AuthController {
   @PostMapping("/demo/reset")
   public ResponseEntity<Void> resetDemo(@AuthenticationPrincipal OwnerPrincipal principal) {
     authService.resetDemo(principal);
+    if (syncEventHub != null) {
+      syncEventHub.publish(principal.getId(), "DEMO_RESET", "RESET");
+    }
     return ResponseEntity.noContent().build();
   }
 

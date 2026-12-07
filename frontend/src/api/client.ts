@@ -4,6 +4,7 @@ import type {
   CaptureParseResponse,
   CreateTaskPayload,
   FocusSessionInput,
+  MorningBriefing,
   MoveTaskInput,
   Quadrant,
   RestDay,
@@ -19,6 +20,7 @@ import type {
   Trends,
   UnstuckResponse,
   User,
+  VoiceTranscribeResponse,
   WeeklyReview,
   WeeklyReviewInput,
 } from './types'
@@ -117,12 +119,16 @@ async function request<T>(
 
   let response: Response
   try {
+    const isFormData =
+      typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData
     response = await fetch(path, {
       ...fetchOptions,
       signal: timed.signal,
       credentials: 'same-origin',
       headers: {
-        ...(fetchOptions.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(fetchOptions.body && !isFormData
+          ? { 'Content-Type': 'application/json' }
+          : {}),
         ...fetchOptions.headers,
       },
     })
@@ -388,4 +394,35 @@ export const api = {
     streamReview('/api/ai/reviews/daily/stream', date, callbacks),
   streamWeeklyReview: (date: string, callbacks: ReviewStreamCallbacks) =>
     streamReview('/api/ai/reviews/weekly/stream', date, callbacks),
+  getMorningBriefing: (date?: string, signal?: AbortSignal) => {
+    const query = date ? `?date=${encodeURIComponent(date)}` : ''
+    return request<MorningBriefing>(`/api/ai/morning-briefing${query}`, {
+      signal,
+    })
+  },
+  generateMorningBriefing: (
+    date?: string,
+    forceRefresh = false,
+    signal?: AbortSignal,
+  ) =>
+    request<MorningBriefing>('/api/ai/morning-briefing', {
+      method: 'POST',
+      body: JSON.stringify({ date: date ?? null, forceRefresh }),
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
+      signal,
+    }),
+  transcribeVoice: (
+    audio: Blob,
+    filename = 'voice.webm',
+    signal?: AbortSignal,
+  ) => {
+    const form = new FormData()
+    form.append('audio', audio, filename)
+    return request<VoiceTranscribeResponse>('/api/ai/transcribe', {
+      method: 'POST',
+      body: form,
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
+      signal,
+    })
+  },
 }

@@ -5944,3 +5944,490 @@ kbd {
 :root[data-motion='calm'] .task-elapsed__dot {
   animation: none !important;
 }
+
+/* =====================================================================
+   Lumina Quadrant 2.2 · AI 晨间减法简报 & 语音闪念捕获
+   ===================================================================== */
+
+.briefing-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 11px 16px;
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+}
+
+.briefing-strip__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.briefing-strip__icon {
+  color: var(--color-ai, var(--color-accent));
+  flex-shrink: 0;
+}
+
+.briefing-strip__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.briefing-strip__hint {
+  font-size: 12.5px;
+  color: var(--color-muted);
+}
+
+.briefing-strip__btn {
+  flex-shrink: 0;
+}
+
+.briefing-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+  border-left: 3px solid var(--color-ai, var(--color-accent));
+}
+
+.briefing-card--rest_day {
+  border-left-color: var(--color-success);
+}
+
+.briefing-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.briefing-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.briefing-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+  color: var(--color-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.briefing-card--rest_day .briefing-tier {
+  background: color-mix(in oklab, var(--color-success) 14%, transparent);
+  color: var(--color-success);
+}
+
+.briefing-yesterday {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.briefing-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.briefing-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.briefing-icon-btn:hover:not(:disabled) {
+  background: var(--color-paper-3);
+  border-color: var(--color-rule);
+  color: var(--color-ink);
+}
+
+.briefing-icon-btn .is-spinning {
+  animation: briefing-spin 0.9s linear infinite;
+}
+
+@keyframes briefing-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.briefing-card__headline {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--color-ink);
+  line-height: 1.5;
+}
+
+.briefing-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.briefing-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.briefing-group--defer {
+  padding-top: 10px;
+  border-top: 1px dashed var(--color-rule);
+}
+
+.briefing-group__label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+}
+
+.briefing-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.briefing-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--color-paper);
+  border: 1px solid var(--color-rule);
+}
+
+.briefing-q {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.briefing-q--Q1 {
+  background: color-mix(in oklab, var(--q1) 16%, transparent);
+  color: var(--q1);
+}
+
+.briefing-q--Q2 {
+  background: color-mix(in oklab, var(--q2) 16%, transparent);
+  color: var(--q2);
+}
+
+.briefing-q--Q3 {
+  background: color-mix(in oklab, var(--q3) 18%, transparent);
+  color: var(--q3);
+}
+
+.briefing-q--Q4 {
+  background: color-mix(in oklab, var(--q4) 16%, transparent);
+  color: var(--q4);
+}
+
+.briefing-row__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.briefing-row__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.briefing-row__reason {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.briefing-action-btn,
+.briefing-defer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-rule);
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.briefing-action-btn:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.briefing-defer-btn:hover:not(:disabled) {
+  border-color: var(--color-ink);
+  background: var(--color-paper-3);
+}
+
+.briefing-defer-btn.is-done {
+  border-color: color-mix(in oklab, var(--color-success) 45%, transparent);
+  color: var(--color-success);
+  cursor: default;
+}
+
+.briefing-error {
+  margin: 0;
+  width: 100%;
+  font-size: 12px;
+  color: var(--color-danger);
+}
+
+/* CaptureBar 语音闪念按钮 */
+.capture__voice-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 32px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--color-rule);
+  background: var(--color-paper-2);
+  color: var(--color-muted);
+  font-size: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.capture__voice-btn:hover:not(:disabled) {
+  color: var(--color-ink);
+  border-color: color-mix(in oklab, var(--color-ink) 32%, transparent);
+}
+
+.capture__voice-btn.is-listening {
+  border-color: color-mix(in oklab, var(--color-danger) 55%, transparent);
+  background: color-mix(in oklab, var(--color-danger) 12%, transparent);
+  color: var(--color-danger);
+  animation: voice-pulse 1.3s ease-in-out infinite;
+}
+
+.capture__voice-time {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+@keyframes voice-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-danger) 28%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px transparent;
+  }
+}
+
+.capture__voice-sample {
+  margin-left: 10px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-rule);
+  background: var(--color-paper-2);
+  color: var(--color-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.capture__voice-sample:hover {
+  border-color: var(--color-accent);
+}
+
+:root[data-motion='calm'] .capture__voice-btn.is-listening,
+:root[data-motion='calm'] .briefing-icon-btn .is-spinning {
+  animation: none !important;
+}
+
+/* 语音输入实时对称波形面板（27 根竖条 · 中线上下展开 · 200ms 收回） */
+.voice-wave-panel {
+  margin-top: 8px;
+  padding: 12px 16px;
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+  border: 1px solid color-mix(in oklab, var(--color-accent) 32%, var(--color-rule));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: voice-panel-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 200ms ease, transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.voice-wave-panel.is-collapsing {
+  opacity: 0;
+  transform: translateY(-4px) scaleY(0.92);
+  pointer-events: none;
+}
+
+@keyframes voice-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.voice-wave-panel__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.voice-wave-bars {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.voice-wave-bars__midline {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 50%;
+  height: 1px;
+  background: color-mix(in oklab, var(--color-rule) 85%, transparent);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.voice-wave-bar {
+  position: relative;
+  z-index: 1;
+  width: 3px;
+  min-height: 2px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  will-change: height;
+  transition: background-color 180ms ease;
+}
+
+.voice-wave-panel.is-silent .voice-wave-bar {
+  background: color-mix(in oklab, var(--color-accent) 42%, var(--color-rule));
+}
+
+.voice-wave-panel.is-collapsing .voice-wave-bar {
+  height: 2px !important;
+  transition: height 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.voice-wave-panel__ctrl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.voice-wave-panel__timer {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.voice-wave-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in oklab, var(--color-danger) 42%, transparent);
+  background: color-mix(in oklab, var(--color-danger) 10%, transparent);
+  color: var(--color-danger);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.voice-wave-stop:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--color-danger) 18%, transparent);
+  border-color: var(--color-danger);
+}
+
+.voice-wave-transcript {
+  min-height: 20px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--color-rule);
+}
+
+.voice-transcript__prompt {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-muted);
+  text-align: center;
+  letter-spacing: 0.06em;
+}
+
+.voice-transcript__text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  word-break: break-word;
+}
+
+.voice-transcript__confirmed {
+  color: var(--color-ink);
+  font-weight: 500;
+}
+
+.voice-transcript__interim {
+  color: var(--color-muted);
+  opacity: 0.65;
+}

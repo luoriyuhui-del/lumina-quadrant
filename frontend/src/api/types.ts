@@ -205,6 +205,48 @@ export interface AiStatus {
   model: string
   hourlyLimit: number
   remainingQuota: number
+  sttConfigured?: boolean
+}
+
+export type MorningBriefingTier =
+  | 'REST_DAY'
+  | 'QUIET_YESTERDAY'
+  | 'ACTIVE_RHYTHM'
+
+export interface MorningBriefingItem {
+  taskId: number
+  title: string
+  quadrant: Quadrant
+  firstStep: string | null
+  reason: string
+}
+
+export interface MorningDeferItem {
+  taskId: number
+  title: string
+  quadrant: Quadrant
+  action: 'POSTPONE_TOMORROW' | 'MOVE_Q4'
+  reason: string
+}
+
+export interface MorningBriefing {
+  exists: boolean
+  date: string
+  tier: MorningBriefingTier | null
+  headline: string | null
+  yesterdaySummary: string | null
+  focusItems: MorningBriefingItem[]
+  deferItems: MorningDeferItem[]
+  engineMode: 'LIVE' | 'DEMO_FALLBACK' | null
+  model: string | null
+  generatedAt: string | null
+}
+
+export interface VoiceTranscribeResponse {
+  text: string
+  provider: string
+  model: string
+  durationMs: number
 }
 
 export interface ParsedTaskDraft {

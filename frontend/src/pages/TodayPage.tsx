@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Leaf, Plus } from '@phosphor-icons/react'
 import { api } from '../api/client'
-import type { RestDay, Review, Task, TodayTasks, Trends } from '../api/types'
+import type {
+  MorningBriefing,
+  RestDay,
+  Review,
+  Task,
+  TodayTasks,
+  Trends,
+} from '../api/types'
 import { useAsyncData } from '../app/useAsyncData'
 import { setAmbientTone } from '../app/ambient'
 import { toast } from '../app/toast'
@@ -16,6 +23,7 @@ import { TodayAside } from '../components/TodayAside'
 import { FocusTimer } from '../components/FocusTimer'
 import { NextUp } from '../components/NextUp'
 import { PerspectiveList } from '../components/PerspectiveList'
+import { MorningBriefingCard } from '../components/MorningBriefingCard'
 
 interface TodayBundle {
   today: TodayTasks
@@ -23,6 +31,7 @@ interface TodayBundle {
   trends: Trends | null
   review: Review | null
   restDay: RestDay | null
+  briefing: MorningBriefing | null
 }
 
 function isOpen(task: Task) {
@@ -59,14 +68,19 @@ export function TodayPage() {
   const loader = useCallback(
     async (signal: AbortSignal): Promise<TodayBundle> => {
       const todayDate = todayInShanghai()
-      const [today, all, trends, review, restDay] = await Promise.all([
-        api.today(signal),
-        api.tasks({}, signal),
-        api.trends(7, signal).catch(() => null),
-        api.review(shiftDate(todayDate, -1), signal).catch(() => null),
-        api.restDay(todayDate, signal).catch(() => null),
-      ])
-      return { today, all, trends, review, restDay }
+      const [today, all, trends, review, restDay, briefing] = await Promise.all(
+        [
+          api.today(signal),
+          api.tasks({}, signal),
+          api.trends(7, signal).catch(() => null),
+          api.review(shiftDate(todayDate, -1), signal).catch(() => null),
+          api.restDay(todayDate, signal).catch(() => null),
+          typeof api.getMorningBriefing === 'function'
+            ? api.getMorningBriefing(todayDate, signal).catch(() => null)
+            : Promise.resolve(null),
+        ],
+      )
+      return { today, all, trends, review, restDay, briefing }
     },
     [],
   )
@@ -79,8 +93,13 @@ export function TodayPage() {
   const [restBusy, setRestBusy] = useState(false)
   const [showOverdueInRest, setShowOverdueInRest] = useState(false)
   const [restNoteDraft, setRestNoteDraft] = useState<string | null>(null)
+  const [liveBriefing, setLiveBriefing] = useState<MorningBriefing | null>(null)
   const isRestDay = Boolean(data?.restDay?.active)
   const restNoteValue = restNoteDraft ?? data?.restDay?.note ?? ''
+  const activeBriefing =
+    liveBriefing && liveBriefing.date === todayKey
+      ? liveBriefing
+      : (data?.briefing ?? null)
 
   async function toggleRestDay() {
     if (restBusy) return
@@ -258,6 +277,14 @@ export function TodayPage() {
                 </div>
               </section>
             )}
+            <MorningBriefingCard
+              date={todayKey}
+              briefing={activeBriefing}
+              tasks={data.all}
+              onUpdated={setLiveBriefing}
+              onStartFocus={setFocusTask}
+              onTasksChanged={reload}
+            />
             {nextTask ? (
               <NextUp
                 task={nextTask}

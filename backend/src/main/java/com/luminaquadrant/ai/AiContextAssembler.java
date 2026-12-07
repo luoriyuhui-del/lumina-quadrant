@@ -8,13 +8,17 @@ import com.luminaquadrant.review.WeeklyReviewResponse;
 import com.luminaquadrant.review.WeeklyReviewService;
 import com.luminaquadrant.statistics.DailyStatistics;
 import com.luminaquadrant.statistics.DailyStatisticsService;
+import com.luminaquadrant.statistics.FlowWindowProfile;
 import com.luminaquadrant.task.Quadrant;
 import com.luminaquadrant.task.TaskEntity;
 import com.luminaquadrant.task.TaskMapper;
 import com.luminaquadrant.task.TaskService;
 import com.luminaquadrant.task.TaskStatus;
 import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -169,6 +173,123 @@ public class AiContextAssembler {
     return new WeeklyReviewContext(stats, periodLabel, prompt);
   }
 
+  public MorningBriefingContext loadMorningBriefingContext(Long userId, LocalDate today) {
+    LocalDate yesterday = today.minusDays(1);
+    boolean todayRest = restDayService != null && restDayService.isRestDay(userId, today);
+    boolean yesterdayRest = restDayService != null && restDayService.isRestDay(userId, yesterday);
+    DailyStatistics yesterdayStats = statisticsService.forDate(userId, yesterday);
+
+    String tier;
+    if (todayRest) {
+      tier = "REST_DAY";
+    } else if (yesterdayStats.completedCount() == 0 && yesterdayStats.focusMinutes() == 0) {
+      tier = "QUIET_YESTERDAY";
+    } else {
+      tier = "ACTIVE_RHYTHM";
+    }
+
+    String yesterdaySummary;
+    if (yesterdayRest) {
+      yesterdaySummary = "昨天处于休整充电模式";
+    } else if (yesterdayStats.completedCount() == 0 && yesterdayStats.focusMinutes() == 0) {
+      yesterdaySummary = "昨天留白未记录任务";
+    } else {
+      yesterdaySummary =
+          String.format(
+              "昨天完成 %d 项 · 专注 %d 分钟",
+              yesterdayStats.completedCount(), yesterdayStats.focusMinutes());
+    }
+
+    String bestWindowLabel = null;
+    try {
+      FlowWindowProfile profile =
+          statisticsService.flowWindowProfile(userId, today.minusDays(29), today);
+      if (profile != null && profile.unlocked()) {
+        bestWindowLabel = profile.bestWindowLabel();
+      }
+    } catch (Exception ignored) {
+      bestWindowLabel = null;
+    }
+
+    List<TaskEntity> allTasks =
+        taskMapper.selectList(Wrappers.<TaskEntity>lambdaQuery().eq(TaskEntity::getUserId, userId));
+    List<TaskEntity> safeTasks = allTasks == null ? List.of() : allTasks;
+    List<TaskEntity> openCandidates =
+        safeTasks.stream()
+            .filter(
+                t -> t.getStatus() == TaskStatus.TODO || t.getStatus() == TaskStatus.IN_PROGRESS)
+            .sorted(
+                Comparator.comparingInt(
+                        (TaskEntity t) -> {
+                          if (t.getPlannedDate() != null && t.getPlannedDate().isBefore(today)) {
+                            return 0;
+                          }
+                          if (today.equals(t.getPlannedDate())) {
+                            return 1;
+                          }
+                          return 2;
+                        })
+                    .thenComparingInt(
+                        t -> {
+                          Quadrant q =
+                              Quadrant.from(
+                                  Boolean.TRUE.equals(t.getImportant()),
+                                  Boolean.TRUE.equals(t.getUrgent()));
+                          return switch (q) {
+                            case Q1 -> 0;
+                            case Q2 -> 1;
+                            case Q3 -> 2;
+                            case Q4 -> 3;
+                          };
+                        }))
+            .limit(20)
+            .toList();
+
+    Map<Long, TaskEntity> candidateById = new LinkedHashMap<>();
+    StringBuilder listText = new StringBuilder();
+    for (TaskEntity t : openCandidates) {
+      candidateById.put(t.getId(), t);
+      Quadrant q =
+          Quadrant.from(Boolean.TRUE.equals(t.getImportant()), Boolean.TRUE.equals(t.getUrgent()));
+      String dateTag =
+          t.getPlannedDate() == null
+              ? "未排期"
+              : (t.getPlannedDate().isBefore(today)
+                  ? "逾期(" + t.getPlannedDate() + ")"
+                  : t.getPlannedDate().toString());
+      int postpones = t.getPostponeCount() == null ? 0 : t.getPostponeCount();
+      listText
+          .append("- id=")
+          .append(t.getId())
+          .append(" | ")
+          .append(q)
+          .append(" | ")
+          .append(dateTag)
+          .append(" | 顺延")
+          .append(postpones)
+          .append("次 | 标题：")
+          .append(sanitizeUserData(t.getTitle()))
+          .append(" | 第一步：")
+          .append(sanitizeUserData(safeText(t.getFirstStep())))
+          .append('\n');
+    }
+
+    String prompt =
+        INJECTION_GUARD
+            + "\n<user_input>\n"
+            + String.format(
+                "今天日期：%s%n当前档位 tier：%s%n昨日状态：%s%n个人黄金心流窗口：%s%n开放候选任务列表（仅可从中选取 taskId）：%n%s",
+                today,
+                tier,
+                yesterdaySummary,
+                StringUtils.hasText(bestWindowLabel) ? bestWindowLabel : "样本积累中",
+                listText.isEmpty() ? "（无待办任务）" : listText.toString().trim())
+            + "\n</user_input>";
+
+    return new MorningBriefingContext(
+        today, tier, yesterdaySummary, bestWindowLabel, openCandidates, candidateById, prompt);
+  }
+
   static String sanitizeUserData(String raw) {
     if (!StringUtils.hasText(raw)) {
       return "";
@@ -190,4 +311,13 @@ public class AiContextAssembler {
 
   public record WeeklyReviewContext(
       com.luminaquadrant.review.WeeklyStatistics stats, String periodLabel, String userPrompt) {}
+
+  public record MorningBriefingContext(
+      LocalDate date,
+      String tier,
+      String yesterdaySummary,
+      String bestWindowLabel,
+      List<TaskEntity> candidates,
+      Map<Long, TaskEntity> candidateById,
+      String userPrompt) {}
 }

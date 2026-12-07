@@ -1,11 +1,17 @@
 package com.luminaquadrant.ai.client;
 
+import com.luminaquadrant.ai.dto.MorningBriefingItem;
+import com.luminaquadrant.ai.dto.MorningBriefingResponse;
+import com.luminaquadrant.ai.dto.MorningDeferItem;
 import com.luminaquadrant.ai.dto.ParsedTaskDraft;
 import com.luminaquadrant.ai.dto.SuggestedActionTask;
 import com.luminaquadrant.ai.dto.UnstuckResponse;
 import com.luminaquadrant.task.Quadrant;
+import com.luminaquadrant.task.TaskEntity;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -97,6 +103,96 @@ public final class AiResponseParsers {
     String reason =
         truncate(root.path("strategicReason").asString("先用最小动作打破停滞，再决定后续投入。").trim(), 160);
     return new UnstuckResponse(diagnosis, microSteps, subtasks, action, reason, engineMode, model);
+  }
+
+  public static MorningBriefingResponse parseMorningBriefing(
+      String raw,
+      LocalDate date,
+      String tier,
+      String yesterdaySummary,
+      Map<Long, TaskEntity> candidateById,
+      String engineMode,
+      String model,
+      Instant generatedAt) {
+    String json = extractJson(raw, '{', '}');
+    JsonNode root = MAPPER.readTree(json);
+    String defaultHeadline =
+        switch (tier) {
+          case "REST_DAY" -> "今天安心充电，把待办先放一边。";
+          case "QUIET_YESTERDAY" -> "新的一天轻装起步，挑 1 件小事开个头就好。";
+          default -> "先做最关键的 3 件事，其余交给明天。";
+        };
+    String headline = truncate(root.path("headline").asString(defaultHeadline).trim(), 48);
+    if (!StringUtils.hasText(headline)) {
+      headline = defaultHeadline;
+    }
+
+    Set<Long> usedIds = new HashSet<>();
+    List<MorningBriefingItem> focusItems = new ArrayList<>();
+    int maxFocus = "REST_DAY".equals(tier) ? 0 : ("QUIET_YESTERDAY".equals(tier) ? 2 : 3);
+    JsonNode focusNode = root.path("focusItems");
+    if (maxFocus > 0 && focusNode.isArray()) {
+      for (JsonNode node : focusNode) {
+        if (focusItems.size() >= maxFocus) {
+          break;
+        }
+        long id = node.path("taskId").asLong(-1L);
+        TaskEntity task = candidateById.get(id);
+        if (task == null || !usedIds.add(id)) {
+          continue;
+        }
+        Quadrant quadrant =
+            Quadrant.from(
+                Boolean.TRUE.equals(task.getImportant()), Boolean.TRUE.equals(task.getUrgent()));
+        String reason = truncate(node.path("reason").asString("今日核心推进项").trim(), 28);
+        if (!StringUtils.hasText(reason)) {
+          reason = "今日核心推进项";
+        }
+        focusItems.add(
+            new MorningBriefingItem(
+                task.getId(), task.getTitle(), quadrant, task.getFirstStep(), reason));
+      }
+    }
+
+    List<MorningDeferItem> deferItems = new ArrayList<>();
+    JsonNode deferNode = root.path("deferItems");
+    if (deferNode.isArray()) {
+      for (JsonNode node : deferNode) {
+        if (deferItems.size() >= 2) {
+          break;
+        }
+        long id = node.path("taskId").asLong(-1L);
+        TaskEntity task = candidateById.get(id);
+        if (task == null || !usedIds.add(id)) {
+          continue;
+        }
+        Quadrant quadrant =
+            Quadrant.from(
+                Boolean.TRUE.equals(task.getImportant()), Boolean.TRUE.equals(task.getUrgent()));
+        String rawAction = node.path("action").asString("POSTPONE_TOMORROW").trim().toUpperCase();
+        String action = "MOVE_Q4".equals(rawAction) ? "MOVE_Q4" : "POSTPONE_TOMORROW";
+        String reason =
+            truncate(
+                node.path("reason")
+                    .asString("MOVE_Q4".equals(action) ? "非核心事项可降级减压" : "今天先挪开，减少干扰")
+                    .trim(),
+                28);
+        deferItems.add(
+            new MorningDeferItem(task.getId(), task.getTitle(), quadrant, action, reason));
+      }
+    }
+
+    return new MorningBriefingResponse(
+        true,
+        date,
+        tier,
+        headline,
+        yesterdaySummary,
+        focusItems,
+        deferItems,
+        engineMode,
+        model,
+        generatedAt);
   }
 
   public static ParsedReviewOutput parseStructuredReview(String raw, List<String> sectionOrder) {

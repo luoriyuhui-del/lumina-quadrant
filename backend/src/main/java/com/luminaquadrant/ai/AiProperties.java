@@ -16,10 +16,42 @@ public record AiProperties(
     Integer demoRateLimitPerHour,
     Integer globalDailyLiveLimit,
     Integer maxTokens,
-    Integer maxConcurrentStreams) {
+    Integer maxConcurrentStreams,
+    String sttBaseUrl,
+    String sttApiKey,
+    String sttModel) {
 
   @ConstructorBinding
   public AiProperties {}
+
+  public AiProperties(
+      Boolean enabled,
+      String baseUrl,
+      String apiKey,
+      String model,
+      Integer timeoutSeconds,
+      Integer rateLimitPerHour,
+      Boolean demoFallback,
+      Integer demoRateLimitPerHour,
+      Integer globalDailyLiveLimit,
+      Integer maxTokens,
+      Integer maxConcurrentStreams) {
+    this(
+        enabled,
+        baseUrl,
+        apiKey,
+        model,
+        timeoutSeconds,
+        rateLimitPerHour,
+        demoFallback,
+        demoRateLimitPerHour,
+        globalDailyLiveLimit,
+        maxTokens,
+        maxConcurrentStreams,
+        null,
+        null,
+        null);
+  }
 
   public AiProperties(
       Boolean enabled,
@@ -37,6 +69,9 @@ public record AiProperties(
         timeoutSeconds,
         rateLimitPerHour,
         demoFallback,
+        null,
+        null,
+        null,
         null,
         null,
         null,
@@ -94,5 +129,21 @@ public record AiProperties(
 
   public boolean isDemoFallbackEnabled() {
     return demoFallback == null || demoFallback;
+  }
+
+  public boolean hasSttCredentials() {
+    return StringUtils.hasText(sttBaseUrl) && StringUtils.hasText(sttApiKey);
+  }
+
+  public String resolvedSttBaseUrl() {
+    if (!StringUtils.hasText(sttBaseUrl)) {
+      return "";
+    }
+    String url = sttBaseUrl.trim();
+    return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+  }
+
+  public String resolvedSttModel() {
+    return StringUtils.hasText(sttModel) ? sttModel.trim() : "FunAudioLLM/SenseVoiceSmall";
   }
 }

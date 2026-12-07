@@ -1,14 +1,21 @@
 package com.luminaquadrant.ai.client;
 
+import com.luminaquadrant.ai.dto.MorningBriefingItem;
+import com.luminaquadrant.ai.dto.MorningBriefingResponse;
+import com.luminaquadrant.ai.dto.MorningDeferItem;
 import com.luminaquadrant.ai.dto.ParsedTaskDraft;
 import com.luminaquadrant.ai.dto.SuggestedActionTask;
 import com.luminaquadrant.ai.dto.UnstuckResponse;
 import com.luminaquadrant.task.Quadrant;
 import com.luminaquadrant.task.TaskEntity;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -117,6 +124,187 @@ public class HeuristicDemoProvider {
 
     return new UnstuckResponse(
         diagnosis.toString(), microSteps, subtasks, action, reason, "DEMO_FALLBACK", MODEL_NAME);
+  }
+
+  public MorningBriefingResponse buildMorningBriefing(
+      LocalDate date,
+      String tier,
+      String yesterdaySummary,
+      String bestWindowLabel,
+      List<TaskEntity> candidates,
+      Instant generatedAt) {
+    List<TaskEntity> safeCandidates = candidates == null ? List.of() : candidates;
+    if ("REST_DAY".equals(tier)) {
+      List<MorningDeferItem> defer =
+          safeCandidates.stream()
+              .filter(t -> t.getPlannedDate() != null && !t.getPlannedDate().isAfter(date))
+              .limit(2)
+              .map(
+                  t ->
+                      new MorningDeferItem(
+                          t.getId(),
+                          t.getTitle(),
+                          quadrantOf(t),
+                          "POSTPONE_TOMORROW",
+                          "休整日可安心顺延至明天"))
+              .toList();
+      return new MorningBriefingResponse(
+          true,
+          date,
+          tier,
+          "今天安心充电，护眼放松也是保持长期节奏的一步。",
+          yesterdaySummary,
+          List.of(),
+          defer,
+          "DEMO_FALLBACK",
+          MODEL_NAME,
+          generatedAt);
+    }
+
+    if ("QUIET_YESTERDAY".equals(tier)) {
+      List<TaskEntity> easiest =
+          safeCandidates.stream()
+              .sorted(
+                  Comparator.comparingInt(
+                          (TaskEntity t) -> StringUtils.hasText(t.getFirstStep()) ? 0 : 1)
+                      .thenComparingInt(
+                          t -> t.getEstimateMinutes() == null ? 30 : t.getEstimateMinutes())
+                      .thenComparingInt(t -> quadrantRank(quadrantOf(t))))
+              .limit(2)
+              .toList();
+      Set<Long> focusIds = new HashSet<>();
+      List<MorningBriefingItem> focus = new ArrayList<>();
+      for (TaskEntity t : easiest) {
+        focusIds.add(t.getId());
+        Quadrant q = quadrantOf(t);
+        String reason =
+            StringUtils.hasText(t.getFirstStep()) ? "已有明确第一步，2 分钟就能启动" : "阻力较低，适合今天轻装开个头";
+        focus.add(new MorningBriefingItem(t.getId(), t.getTitle(), q, t.getFirstStep(), reason));
+      }
+      List<MorningDeferItem> defer = pickDeferCandidates(safeCandidates, focusIds);
+      String headline =
+          focus.isEmpty()
+              ? "今天桌面很干净，想到 1 件小事随时记下来就好。"
+              : "昨天留白没关系，今天只挑 " + focus.size() + " 件最小阻力事项开个头。";
+      return new MorningBriefingResponse(
+          true,
+          date,
+          tier,
+          headline,
+          yesterdaySummary,
+          focus,
+          defer,
+          "DEMO_FALLBACK",
+          MODEL_NAME,
+          generatedAt);
+    }
+
+    // ACTIVE_RHYTHM：优先 1 项 Q1 + 2 项 Q2（不足则从其他象限补足，最多 3 项）
+    List<TaskEntity> ordered =
+        safeCandidates.stream()
+            .sorted(
+                Comparator.comparingInt((TaskEntity t) -> quadrantRank(quadrantOf(t)))
+                    .thenComparing(
+                        t -> t.getPlannedDate() == null ? date.plusDays(30) : t.getPlannedDate()))
+            .toList();
+    List<MorningBriefingItem> focus = new ArrayList<>();
+    Set<Long> focusIds = new HashSet<>();
+    for (TaskEntity t : ordered) {
+      if (focus.size() >= 3) {
+        break;
+      }
+      Quadrant q = quadrantOf(t);
+      if (q == Quadrant.Q4 && !focus.isEmpty()) {
+        continue;
+      }
+      focusIds.add(t.getId());
+      String reason =
+          switch (q) {
+            case Q1 -> "重要且紧迫，优先清理最减压";
+            case Q2 ->
+                StringUtils.hasText(bestWindowLabel)
+                    ? "适合放进「" + bestWindowLabel + "」专注推进"
+                    : "核心长期价值项，值得留出专注块";
+            case Q3 -> "时效偏紧，快进快出不缠斗";
+            case Q4 -> "收尾轻项，顺手完成即可";
+          };
+      focus.add(new MorningBriefingItem(t.getId(), t.getTitle(), q, t.getFirstStep(), reason));
+    }
+    List<MorningDeferItem> defer = pickDeferCandidates(safeCandidates, focusIds);
+    String headline =
+        focus.isEmpty()
+            ? "今天核心待办已清空，留出时间推进你真正想做的事。"
+            : (StringUtils.hasText(bestWindowLabel)
+                ? "把今天收束到这 " + focus.size() + " 件事，黄金档「" + bestWindowLabel + "」留给重点。"
+                : "先守住今天最关键的 " + focus.size() + " 件事，其余负担果断做减法。");
+    return new MorningBriefingResponse(
+        true,
+        date,
+        tier,
+        headline,
+        yesterdaySummary,
+        focus,
+        defer,
+        "DEMO_FALLBACK",
+        MODEL_NAME,
+        generatedAt);
+  }
+
+  private List<MorningDeferItem> pickDeferCandidates(
+      List<TaskEntity> candidates, Set<Long> focusIds) {
+    List<MorningDeferItem> defer = new ArrayList<>();
+    List<TaskEntity> remaining =
+        candidates.stream()
+            .filter(t -> !focusIds.contains(t.getId()))
+            .sorted(Comparator.comparingInt((TaskEntity t) -> deferScore(t)).reversed())
+            .toList();
+    for (TaskEntity t : remaining) {
+      if (defer.size() >= 2) {
+        break;
+      }
+      Quadrant q = quadrantOf(t);
+      int postpones = t.getPostponeCount() == null ? 0 : t.getPostponeCount();
+      if (q == Quadrant.Q4 || (q == Quadrant.Q3 && postpones >= 2)) {
+        defer.add(
+            new MorningDeferItem(
+                t.getId(),
+                t.getTitle(),
+                q,
+                q == Quadrant.Q4 ? "POSTPONE_TOMORROW" : "MOVE_Q4",
+                q == Quadrant.Q4 ? "低优先事项，今天先放一放" : "多次顺延的杂事，建议降级减压"));
+      } else {
+        defer.add(
+            new MorningDeferItem(
+                t.getId(), t.getTitle(), q, "POSTPONE_TOMORROW", "避免今日过载，先挪到明天更从容"));
+      }
+    }
+    return defer;
+  }
+
+  private static Quadrant quadrantOf(TaskEntity t) {
+    return Quadrant.from(Boolean.TRUE.equals(t.getImportant()), Boolean.TRUE.equals(t.getUrgent()));
+  }
+
+  private static int quadrantRank(Quadrant q) {
+    return switch (q) {
+      case Q1 -> 0;
+      case Q2 -> 1;
+      case Q3 -> 2;
+      case Q4 -> 3;
+    };
+  }
+
+  private static int deferScore(TaskEntity t) {
+    Quadrant q = quadrantOf(t);
+    int base =
+        switch (q) {
+          case Q4 -> 40;
+          case Q3 -> 30;
+          case Q2 -> 10;
+          case Q1 -> 0;
+        };
+    int postpones = t.getPostponeCount() == null ? 0 : t.getPostponeCount();
+    return base + Math.min(20, postpones * 5);
   }
 
   public void streamDailyReview(

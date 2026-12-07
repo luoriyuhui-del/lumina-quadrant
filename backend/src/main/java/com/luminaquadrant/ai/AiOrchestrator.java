@@ -5,13 +5,16 @@ import com.luminaquadrant.ai.client.AiResponseParsers;
 import com.luminaquadrant.ai.client.HeuristicDemoProvider;
 import com.luminaquadrant.ai.client.LlmResult;
 import com.luminaquadrant.ai.client.OpenAiCompatibleClient;
+import com.luminaquadrant.ai.client.SpeechToTextClient;
 import com.luminaquadrant.ai.dto.AiStatusResponse;
 import com.luminaquadrant.ai.dto.CaptureParseRequest;
 import com.luminaquadrant.ai.dto.CaptureParseResponse;
+import com.luminaquadrant.ai.dto.MorningBriefingResponse;
 import com.luminaquadrant.ai.dto.ParsedTaskDraft;
 import com.luminaquadrant.ai.dto.ReviewDraftResult;
 import com.luminaquadrant.ai.dto.UnstuckRequest;
 import com.luminaquadrant.ai.dto.UnstuckResponse;
+import com.luminaquadrant.ai.dto.VoiceTranscribeResponse;
 import com.luminaquadrant.ai.prompt.PromptRegistry;
 import com.luminaquadrant.common.api.ApiException;
 import com.luminaquadrant.review.DailyReviewMapper;
@@ -27,7 +30,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -55,15 +60,20 @@ public class AiOrchestrator {
       List.of("wentWell", "obstacles", "tomorrowImprovement");
   private static final List<String> WEEKLY_SECTIONS =
       List.of("highlights", "blockers", "nextWeekFocus");
+  private static final long MAX_VOICE_BYTES = 3L * 1024 * 1024;
+  private static final Set<String> ALLOWED_AUDIO_EXTENSIONS =
+      Set.of(".webm", ".mp3", ".wav", ".ogg", ".m4a", ".mp4", ".aac", ".flac");
 
   private final AiProperties properties;
   private final AiRateLimiter rateLimiter;
   private final AiCircuitBreaker circuitBreaker;
   private final PromptRegistry promptRegistry;
   private final OpenAiCompatibleClient openAiClient;
+  private final SpeechToTextClient speechToTextClient;
   private final HeuristicDemoProvider demoProvider;
   private final AiAuditService auditService;
   private final AiContextAssembler contextAssembler;
+  private final MorningBriefingCache morningBriefingCache;
   private final TaskMapper taskMapper;
   private final Clock clock;
   private final ExecutorService streamExecutor = Executors.newVirtualThreadPerTaskExecutor();
@@ -76,9 +86,11 @@ public class AiOrchestrator {
       AiCircuitBreaker circuitBreaker,
       PromptRegistry promptRegistry,
       OpenAiCompatibleClient openAiClient,
+      SpeechToTextClient speechToTextClient,
       HeuristicDemoProvider demoProvider,
       AiAuditService auditService,
       AiContextAssembler contextAssembler,
+      MorningBriefingCache morningBriefingCache,
       TaskMapper taskMapper,
       Clock clock) {
     this.properties = properties;
@@ -86,9 +98,11 @@ public class AiOrchestrator {
     this.circuitBreaker = circuitBreaker;
     this.promptRegistry = promptRegistry;
     this.openAiClient = openAiClient;
+    this.speechToTextClient = speechToTextClient;
     this.demoProvider = demoProvider;
     this.auditService = auditService;
     this.contextAssembler = contextAssembler;
+    this.morningBriefingCache = morningBriefingCache;
     this.taskMapper = taskMapper;
     this.clock = clock;
     this.streamPermits = new Semaphore(properties.resolvedMaxConcurrentStreams());
@@ -113,10 +127,12 @@ public class AiOrchestrator {
         new AiCircuitBreaker(clock),
         promptRegistry,
         openAiClient,
+        new SpeechToTextClient(properties),
         demoProvider,
         new AiAuditService(invocationMapper),
         new AiContextAssembler(
             taskMapper, statisticsService, dailyReviewMapper, weeklyReviewService),
+        new MorningBriefingCache(clock),
         taskMapper,
         clock);
   }
@@ -141,7 +157,178 @@ public class AiOrchestrator {
         provider,
         model,
         properties.resolvedRateLimitPerHour(demo),
-        rateLimiter.remaining(userId, demo));
+        rateLimiter.remaining(userId, demo),
+        speechToTextClient != null && speechToTextClient.isConfigured());
+  }
+
+  public MorningBriefingResponse getMorningBriefing(Long userId, LocalDate targetDate) {
+    LocalDate date =
+        targetDate != null ? targetDate : LocalDate.now(clock.withZone(TaskService.BUSINESS_ZONE));
+    MorningBriefingResponse cached = morningBriefingCache.get(userId, date);
+    return cached != null ? cached : MorningBriefingResponse.empty(date);
+  }
+
+  public MorningBriefingResponse generateMorningBriefing(
+      Long userId, boolean demo, LocalDate targetDate, boolean forceRefresh) {
+    ensureEnabled();
+    LocalDate date =
+        targetDate != null ? targetDate : LocalDate.now(clock.withZone(TaskService.BUSINESS_ZONE));
+    if (!forceRefresh) {
+      MorningBriefingResponse cached = morningBriefingCache.get(userId, date);
+      if (cached != null && cached.exists()) {
+        return cached;
+      }
+    }
+    rateLimiter.checkAndAcquire(userId, demo);
+    long startedNanos = System.nanoTime();
+    var ctx = contextAssembler.loadMorningBriefingContext(userId, date);
+    Instant now = clock.instant();
+
+    if (canAttemptLiveCall()) {
+      String systemPrompt = promptRegistry.render("morning-briefing", Map.of());
+      try {
+        LlmResult llm = openAiClient.completeJson(systemPrompt, ctx.userPrompt());
+        MorningBriefingResponse parsed =
+            AiResponseParsers.parseMorningBriefing(
+                llm.content(),
+                date,
+                ctx.tier(),
+                ctx.yesterdaySummary(),
+                ctx.candidateById(),
+                "LIVE",
+                llm.model(),
+                now);
+        circuitBreaker.recordSuccess();
+        auditService.record(
+            userId,
+            "MORNING_BRIEFING",
+            llm.provider(),
+            llm.model(),
+            "SUCCESS",
+            llm.promptTokens(),
+            llm.completionTokens(),
+            elapsedMs(startedNanos),
+            null);
+        morningBriefingCache.put(userId, date, parsed);
+        return parsed;
+      } catch (ApiException exception) {
+        circuitBreaker.recordFailure();
+        if (!properties.isDemoFallbackEnabled()) {
+          auditService.record(
+              userId,
+              "MORNING_BRIEFING",
+              openAiClient.providerName(),
+              openAiClient.modelName(),
+              "ERROR",
+              null,
+              null,
+              elapsedMs(startedNanos),
+              exception.getCode());
+          throw exception;
+        }
+        log.warn(
+            "AI morning-briefing live call failed ({}), falling back to demo engine",
+            exception.getCode());
+        MorningBriefingResponse fallback =
+            demoProvider.buildMorningBriefing(
+                date,
+                ctx.tier(),
+                ctx.yesterdaySummary(),
+                ctx.bestWindowLabel(),
+                ctx.candidates(),
+                now);
+        auditService.record(
+            userId,
+            "MORNING_BRIEFING",
+            HeuristicDemoProvider.PROVIDER_NAME,
+            HeuristicDemoProvider.MODEL_NAME,
+            "FALLBACK",
+            null,
+            null,
+            elapsedMs(startedNanos),
+            exception.getCode());
+        morningBriefingCache.put(userId, date, fallback);
+        return fallback;
+      }
+    }
+
+    ensureFallbackAllowed();
+    MorningBriefingResponse demoResponse =
+        demoProvider.buildMorningBriefing(
+            date, ctx.tier(), ctx.yesterdaySummary(), ctx.bestWindowLabel(), ctx.candidates(), now);
+    auditService.record(
+        userId,
+        "MORNING_BRIEFING",
+        HeuristicDemoProvider.PROVIDER_NAME,
+        HeuristicDemoProvider.MODEL_NAME,
+        "DEMO",
+        null,
+        null,
+        elapsedMs(startedNanos),
+        null);
+    morningBriefingCache.put(userId, date, demoResponse);
+    return demoResponse;
+  }
+
+  public VoiceTranscribeResponse transcribeVoice(
+      Long userId, boolean demo, byte[] audioBytes, String filename, String contentType) {
+    ensureEnabled();
+    if (audioBytes == null || audioBytes.length == 0) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "VOICE_AUDIO_REQUIRED", "请先录制语音后再上传");
+    }
+    if (audioBytes.length > MAX_VOICE_BYTES) {
+      throw new ApiException(HttpStatus.valueOf(413), "VOICE_AUDIO_TOO_LARGE", "语音文件不能超过 3MB");
+    }
+    if (!isSupportedAudio(filename, contentType)) {
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST, "VOICE_AUDIO_UNSUPPORTED", "暂不支持该音频格式，请使用 WebM/MP3/WAV/M4A");
+    }
+    if (speechToTextClient == null || !speechToTextClient.isConfigured()) {
+      throw new ApiException(
+          HttpStatus.SERVICE_UNAVAILABLE,
+          "STT_NOT_CONFIGURED",
+          "云端语音转写暂未配置，请配置 LUMINA_STT_BASE_URL 与 LUMINA_STT_API_KEY，或在桌面浏览器直接使用原生语音输入。");
+    }
+
+    rateLimiter.checkAndAcquire(userId, demo);
+    long startedNanos = System.nanoTime();
+    try {
+      String text = speechToTextClient.transcribe(audioBytes, filename, contentType);
+      int durationMs = elapsedMs(startedNanos);
+      auditService.record(
+          userId,
+          "VOICE_TRANSCRIBE",
+          speechToTextClient.providerName(),
+          speechToTextClient.modelName(),
+          "SUCCESS",
+          null,
+          null,
+          durationMs,
+          null);
+      return new VoiceTranscribeResponse(
+          text, speechToTextClient.providerName(), speechToTextClient.modelName(), durationMs);
+    } catch (ApiException exception) {
+      auditService.record(
+          userId,
+          "VOICE_TRANSCRIBE",
+          speechToTextClient.providerName(),
+          speechToTextClient.modelName(),
+          "ERROR",
+          null,
+          null,
+          elapsedMs(startedNanos),
+          exception.getCode());
+      throw exception;
+    }
+  }
+
+  private static boolean isSupportedAudio(String filename, String contentType) {
+    String lowerMime = contentType == null ? "" : contentType.toLowerCase(Locale.ROOT);
+    if (lowerMime.startsWith("audio/") || lowerMime.equals("video/webm")) {
+      return true;
+    }
+    String lowerName = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
+    return ALLOWED_AUDIO_EXTENSIONS.stream().anyMatch(lowerName::endsWith);
   }
 
   public CaptureParseResponse parseCapture(Long userId, CaptureParseRequest request) {

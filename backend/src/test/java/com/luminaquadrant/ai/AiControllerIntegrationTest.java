@@ -127,6 +127,21 @@ class AiControllerIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.microSteps.length()").value(3))
         .andExpect(jsonPath("$.strategicAction").value("KEEP"));
+
+    mockMvc
+        .perform(get("/api/ai/morning-briefing?date=2026-12-07").session(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.exists").value(false));
+
+    mockMvc
+        .perform(
+            post("/api/ai/morning-briefing")
+                .session(session)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":\"2026-12-07\",\"forceRefresh\":true}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.exists").value(true))
+        .andExpect(jsonPath("$.tier").value("QUIET_YESTERDAY"));
   }
 
   @Test

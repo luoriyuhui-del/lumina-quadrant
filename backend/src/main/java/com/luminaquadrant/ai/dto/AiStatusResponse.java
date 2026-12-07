@@ -6,4 +6,16 @@ public record AiStatusResponse(
     String provider,
     String model,
     int hourlyLimit,
-    int remainingQuota) {}
+    int remainingQuota,
+    boolean sttConfigured) {
+
+  public AiStatusResponse(
+      boolean enabled,
+      String engineMode,
+      String provider,
+      String model,
+      int hourlyLimit,
+      int remainingQuota) {
+    this(enabled, engineMode, provider, model, hourlyLimit, remainingQuota, false);
+  }
+}

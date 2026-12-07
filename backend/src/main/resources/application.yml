@@ -16,6 +16,10 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 3MB
+      max-request-size: 4MB
   jackson:
     time-zone: UTC
 
@@ -41,6 +45,9 @@ app:
     max-tokens: ${LUMINA_AI_MAX_TOKENS:1500}
     max-concurrent-streams: ${LUMINA_AI_MAX_CONCURRENT_STREAMS:50}
     demo-fallback: ${LUMINA_AI_DEMO_FALLBACK:${AI_DEMO_FALLBACK:true}}
+    stt-base-url: ${LUMINA_STT_BASE_URL:}
+    stt-api-key: ${LUMINA_STT_API_KEY:}
+    stt-model: ${LUMINA_STT_MODEL:FunAudioLLM/SenseVoiceSmall}
   redis:
     enabled: ${LUMINA_REDIS_ENABLED:${REDIS_ENABLED:true}}
     key-prefix: ${LUMINA_REDIS_KEY_PREFIX:lumina}

@@ -5419,3 +5419,116 @@ kbd {
 :root[data-motion='calm'] .scroll-reveal__seg {
   opacity: 1 !important;
 }
+
+/* ==========================================================================
+   Phase 3 · 主色提取氛围光 & 滚动透视列表（克制护眼 · 静谧模式自动降级）
+   ========================================================================== */
+
+.main {
+  position: relative;
+}
+
+.ambient-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 280px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.78;
+  transition: background 720ms ease, opacity 480ms ease;
+}
+
+.main-content {
+  position: relative;
+  z-index: 1;
+}
+
+.ambient-glow--neutral {
+  background: radial-gradient(
+    ellipse 62% 72% at 50% -26%,
+    color-mix(in oklab, var(--color-accent) 9%, transparent) 0%,
+    transparent 74%
+  );
+}
+
+.ambient-glow--Q1 {
+  background: radial-gradient(
+    ellipse 65% 74% at 46% -24%,
+    color-mix(in oklab, var(--color-q1) 12%, transparent) 0%,
+    transparent 74%
+  );
+}
+
+.ambient-glow--Q2 {
+  background: radial-gradient(
+    ellipse 65% 74% at 50% -24%,
+    color-mix(in oklab, var(--color-q2) 13%, transparent) 0%,
+    transparent 74%
+  );
+}
+
+.ambient-glow--Q3 {
+  background: radial-gradient(
+    ellipse 65% 74% at 54% -24%,
+    color-mix(in oklab, var(--color-q3) 12%, transparent) 0%,
+    transparent 74%
+  );
+}
+
+.ambient-glow--Q4 {
+  background: radial-gradient(
+    ellipse 65% 74% at 50% -24%,
+    color-mix(in oklab, var(--color-q4) 11%, transparent) 0%,
+    transparent 74%
+  );
+}
+
+.ambient-glow--focus {
+  background: radial-gradient(
+    ellipse 68% 76% at 50% -22%,
+    color-mix(in oklab, var(--color-accent) 14%, transparent) 0%,
+    transparent 76%
+  );
+}
+
+.ambient-glow--ai {
+  background: radial-gradient(
+    ellipse 70% 78% at 50% -22%,
+    color-mix(in oklab, var(--color-ai) 15%, transparent) 0%,
+    color-mix(in oklab, var(--color-accent) 5%, transparent) 44%,
+    transparent 78%
+  );
+}
+
+:root[data-theme='light'] .ambient-glow {
+  opacity: 0.58;
+}
+
+.perspective-list {
+  perspective: 1100px;
+}
+
+.perspective-list [data-perspective-item] {
+  transform: perspective(1100px)
+    rotateX(var(--p-tilt, 0deg))
+    scale(var(--p-scale, 1));
+  opacity: var(--p-opacity, 1);
+  transform-origin: center center;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+  will-change: transform, opacity;
+}
+
+.perspective-list.is-calm [data-perspective-item],
+:root[data-motion='calm'] .perspective-list [data-perspective-item] {
+  transform: none !important;
+  opacity: 1 !important;
+  transition: none !important;
+}
+
+:root[data-motion='calm'] .ambient-glow {
+  display: none !important;
+}

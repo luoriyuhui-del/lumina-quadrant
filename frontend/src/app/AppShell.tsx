@@ -17,6 +17,8 @@ import {
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth-context'
 import { useMotionPreference } from './motion-context'
+import { setAmbientTone } from './ambient'
+import { AmbientGlow } from '../components/AmbientGlow'
 import { Button } from '../components/Button'
 import { AiStatusPopover } from '../components/AiStatusPopover'
 import { EditorialBreadcrumb } from '../components/EditorialBreadcrumb'
@@ -63,6 +65,7 @@ export function AppShell() {
     const current =
       links.find((link) => link.to === location.pathname)?.label ?? '今日'
     document.title = `${current} · Lumina Quadrant`
+    setAmbientTone('neutral')
     contentRef.current?.scrollTo({ top: 0 })
   }, [location.pathname])
 
@@ -271,6 +274,7 @@ export function AppShell() {
       </aside>
 
       <div className="main">
+        <AmbientGlow />
         <main
           ref={contentRef}
           className={`main-content ${

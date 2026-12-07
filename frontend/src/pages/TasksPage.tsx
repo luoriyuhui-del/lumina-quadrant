@@ -26,6 +26,7 @@ import { todayInShanghai } from '../app/dates'
 import { api, ApiError } from '../api/client'
 import type { Quadrant, Task, TaskStatus } from '../api/types'
 import { useAsyncData } from '../app/useAsyncData'
+import { setAmbientTone } from '../app/ambient'
 import { toast } from '../app/toast'
 import { Button } from '../components/Button'
 import { PageHeader } from '../components/PageHeader'
@@ -36,6 +37,7 @@ import { CaptureBar } from '../components/CaptureBar'
 import { ShortcutHelp } from '../components/ShortcutHelp'
 import { FocusTimer } from '../components/FocusTimer'
 import { MagneticWrap } from '../components/MagneticWrap'
+import { PerspectiveList } from '../components/PerspectiveList'
 import { TaskItem } from '../components/TaskItem'
 
 const statusRank: Record<TaskStatus, number> = {
@@ -155,6 +157,20 @@ export function TasksPage() {
     rawDate === 'all' ? '' : (rawDate ?? todayKey),
   )
   const captureRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const pinnedQuadrant = timerTaskId
+      ? data?.find((item) => item.id === timerTaskId)?.quadrant
+      : undefined
+    const tone =
+      timerOpen && pinnedQuadrant
+        ? pinnedQuadrant
+        : timerOpen
+          ? 'focus'
+          : (focused ?? 'neutral')
+    setAmbientTone(tone)
+    return () => setAmbientTone('neutral')
+  }, [timerOpen, timerTaskId, focused, data])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -617,65 +633,66 @@ export function TasksPage() {
               {renderColumn('Q4')}
             </div>
           ) : (
-            <div
+            <PerspectiveList
               key="list-view"
               className="priority-list view-stage-enter"
-              role="region"
-              aria-label="四象限优先级列表"
             >
-              {quadrants.map((meta) => {
-                const items = tasks
-                  .filter((task) => task.quadrant === meta.id)
-                  .sort((a, b) => statusRank[a.status] - statusRank[b.status])
-                return (
-                  <section
-                    key={meta.id}
-                    className={`priority-group priority-group--${meta.id}`}
-                    aria-labelledby={`list-q-${meta.id}`}
-                  >
-                    <header className="priority-group__head">
-                      <div className="priority-group__title">
-                        <span className="quadrant__code">{meta.id}</span>
-                        <h2 id={`list-q-${meta.id}`}>{meta.title}</h2>
-                        <span className="quadrant__count">
-                          {items.length} 项
-                        </span>
-                      </div>
-                      <Button
-                        variant="text"
-                        className="quadrant__create"
-                        onClick={() => create(meta.id)}
-                      >
-                        <Plus size={12} aria-hidden="true" />
-                        添加
-                      </Button>
-                    </header>
-                    {items.length === 0 ? (
-                      <p className="priority-group__empty">
-                        这一格暂时没有匹配任务。
-                      </p>
-                    ) : (
-                      <div className="priority-group__items">
-                        {items.map((task) => (
-                          <div
-                            key={task.id}
-                            className="priority-group__row"
-                          >
-                            <TaskItem
-                              task={task}
-                              onChanged={reload}
-                              onEdit={edit}
-                              onMove={moveTask}
-                              onStartFocus={startFocusOn}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-                )
-              })}
-            </div>
+              <div role="region" aria-label="四象限优先级列表">
+                {quadrants.map((meta) => {
+                  const items = tasks
+                    .filter((task) => task.quadrant === meta.id)
+                    .sort((a, b) => statusRank[a.status] - statusRank[b.status])
+                  return (
+                    <section
+                      key={meta.id}
+                      className={`priority-group priority-group--${meta.id}`}
+                      aria-labelledby={`list-q-${meta.id}`}
+                    >
+                      <header className="priority-group__head">
+                        <div className="priority-group__title">
+                          <span className="quadrant__code">{meta.id}</span>
+                          <h2 id={`list-q-${meta.id}`}>{meta.title}</h2>
+                          <span className="quadrant__count">
+                            {items.length} 项
+                          </span>
+                        </div>
+                        <Button
+                          variant="text"
+                          className="quadrant__create"
+                          onClick={() => create(meta.id)}
+                        >
+                          <Plus size={12} aria-hidden="true" />
+                          添加
+                        </Button>
+                      </header>
+                      {items.length === 0 ? (
+                        <p className="priority-group__empty">
+                          这一格暂时没有匹配任务。
+                        </p>
+                      ) : (
+                        <div className="priority-group__items">
+                          {items.map((task) => (
+                            <div
+                              key={task.id}
+                              className="priority-group__row"
+                              data-perspective-item=""
+                            >
+                              <TaskItem
+                                task={task}
+                                onChanged={reload}
+                                onEdit={edit}
+                                onMove={moveTask}
+                                onStartFocus={startFocusOn}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  )
+                })}
+              </div>
+            </PerspectiveList>
           )}
           <DragOverlay>
             {activeTask && (

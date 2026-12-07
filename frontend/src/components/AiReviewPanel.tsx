@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Plus, Sparkle, Stop } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
 import { shiftDate, todayInShanghai } from '../app/dates'
+import { setAmbientTone } from '../app/ambient'
 import { toast } from '../app/toast'
 import type {
   Quadrant,
@@ -46,6 +47,11 @@ export function AiReviewPanel({
   const [addingTitle, setAddingTitle] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const adoptingSetRef = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    setAmbientTone(streaming ? 'ai' : 'neutral')
+    return () => setAmbientTone('neutral')
+  }, [streaming])
 
   useEffect(() => {
     return () => {

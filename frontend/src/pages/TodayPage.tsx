@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Plus } from '@phosphor-icons/react'
 import { api } from '../api/client'
 import type { Review, Task, TodayTasks, Trends } from '../api/types'
 import { useAsyncData } from '../app/useAsyncData'
+import { setAmbientTone } from '../app/ambient'
 import { shiftDate, todayInShanghai } from '../app/dates'
 import { quadrantPriority, quadrantTitles } from '../app/quadrants'
 import { Button } from '../components/Button'
@@ -13,6 +14,7 @@ import { TaskDialog } from '../components/TaskDialog'
 import { TodayAside } from '../components/TodayAside'
 import { FocusTimer } from '../components/FocusTimer'
 import { NextUp } from '../components/NextUp'
+import { PerspectiveList } from '../components/PerspectiveList'
 
 interface TodayBundle {
   today: TodayTasks
@@ -79,6 +81,11 @@ export function TodayPage() {
     candidates.find((task) => !skipped.includes(task.id)) ??
     candidates[0] ??
     null
+
+  useEffect(() => {
+    setAmbientTone(focusTask?.quadrant ?? nextTask?.quadrant ?? 'neutral')
+    return () => setAmbientTone('neutral')
+  }, [focusTask?.quadrant, nextTask?.quadrant])
 
   function swap() {
     if (!nextTask) return
@@ -156,16 +163,17 @@ export function TodayPage() {
               </section>
             )}
 
-            <div className="today-groups">
+            <PerspectiveList className="today-groups">
               {groups.map((group) => (
                 <TaskGroup
                   key={group.key}
                   title={group.title}
                   tasks={group.tasks}
                   onChanged={reload}
+                  onStartFocus={setFocusTask}
                 />
               ))}
-            </div>
+            </PerspectiveList>
           </div>
           <TodayAside
             trends={data.trends}
@@ -207,10 +215,12 @@ function TaskGroup({
   title,
   tasks,
   onChanged,
+  onStartFocus,
 }: {
   title: string
   tasks: Task[]
   onChanged: () => void
+  onStartFocus: (task: Task) => void
 }) {
   return (
     <section className="task-group" aria-labelledby={`group-${title}`}>
@@ -220,7 +230,13 @@ function TaskGroup({
       </div>
       <div className="task-list">
         {tasks.map((task) => (
-          <TaskItem key={task.id} task={task} onChanged={onChanged} />
+          <div key={task.id} data-perspective-item="">
+            <TaskItem
+              task={task}
+              onChanged={onChanged}
+              onStartFocus={onStartFocus}
+            />
+          </div>
         ))}
       </div>
     </section>

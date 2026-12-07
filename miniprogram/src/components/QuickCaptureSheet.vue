@@ -843,12 +843,12 @@ async function confirmBatch() {
 
 .mode-switch__item.is-on {
   background: var(--brand);
-  color: #ffffff;
+  color: var(--brand-ink);
 }
 
 .mode-switch__item--ai.is-on {
   background: var(--ai-accent);
-  color: #ffffff;
+  color: var(--ai-ink);
 }
 
 .sheet-close {
@@ -873,9 +873,9 @@ async function confirmBatch() {
   width: 100%;
   height: 88px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--input-bg);
-  border: 1.5px solid var(--border-input);
+  border: 1px solid var(--border-input);
   color: var(--text-primary);
   font-size: 15px;
   line-height: 1.5;
@@ -889,9 +889,9 @@ async function confirmBatch() {
   width: 100%;
   height: 46px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--input-bg);
-  border: 1.5px solid var(--border-input);
+  border: 1px solid var(--border-input);
   color: var(--text-primary);
   font-size: 13.5px;
 }
@@ -1120,14 +1120,14 @@ async function confirmBatch() {
 }
 
 .voice-hold-btn.is-cancelling {
-  background: rgba(239, 68, 68, 0.12);
-  border-color: rgba(239, 68, 68, 0.5);
-  color: #dc2626;
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+  color: var(--danger);
   transform: scale(0.985);
 }
 
 .voice-hold-btn.is-cancelling .voice-dot {
-  background: #dc2626;
+  background: var(--danger);
 }
 
 .voice-hold-btn.is-busy {

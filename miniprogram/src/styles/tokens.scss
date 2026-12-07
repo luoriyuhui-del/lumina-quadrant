@@ -1,6 +1,7 @@
 /* ============================================================
-   Lumina Quadrant 小程序端 · 清透 Bento 模块化设计令牌
-   与 Web 端深炭编辑部彻底解耦，专为单手触控与微信生态打造
+   Lumina Quadrant 移动端 · 纸本 / 墨色编辑部同源设计令牌
+   默认暖纸浅色，一键切换墨色深炭；与 Web 端 tokens.css 100% 同源
+   严格保留 MP-WEIXIN / H5 分离，确保微信 WXSS 全量生效
    ============================================================ */
 
 /* #ifdef MP-WEIXIN */
@@ -10,115 +11,137 @@ page {
 page,
 :root {
 /* #endif */
-  --bg-canvas: #f5f6fa;
-  --bg-card: #ffffff;
-  --bg-subtle: #eef1f7;
-  --bg-elevated: #ffffff;
-  --border-hair: rgba(15, 23, 42, 0.08);
-  --border-strong: rgba(15, 23, 42, 0.14);
-  --border-input: #cbd5e1;
-  --input-bg: #f8fafc;
-  --input-focus-ring: rgba(59, 111, 245, 0.16);
+  /* 纸本浅色（默认） */
+  --bg-desktop: #e8e2d4;
+  --bg-canvas: #f2eee4;
+  --bg-canvas-glass: rgba(242, 238, 228, 0.88);
+  --bg-card: #fbf8f1;
+  --bg-card-glass: rgba(251, 248, 241, 0.92);
+  --bg-subtle: #ebe4d6;
+  --bg-elevated: #fdfbf7;
 
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #94a3b8;
+  --border-hair: #ded6c5;
+  --border-strong: #c9c0ac;
+  --border-input: #cfc6b3;
+  --input-bg: #f6f2e9;
+  --input-focus-ring: rgba(47, 106, 141, 0.16);
 
-  --brand: #3b6ff5;
-  --brand-soft: #eef3ff;
-  --brand-ink: #ffffff;
+  --text-primary: #221f18;
+  --text-secondary: #5a554a;
+  --text-muted: #767063;
 
-  --success: #10b981;
-  --success-soft: #ecfdf5;
-  --warning: #f59e0b;
-  --warning-soft: #fffbeb;
-  --danger: #ef4444;
-  --danger-soft: #fef2f2;
+  --brand: #2f6a8d;
+  --brand-soft: rgba(47, 106, 141, 0.1);
+  --brand-border: rgba(47, 106, 141, 0.24);
+  --brand-ink: #f7fbfd;
 
-  /* 四象限 Bento 柔和语义色 */
-  --q1: #ef4444;
-  --q1-bg: #fef2f2;
-  --q1-border: rgba(239, 68, 68, 0.22);
+  --success: #2f7a58;
+  --success-soft: rgba(47, 122, 88, 0.11);
+  --success-border: rgba(47, 122, 88, 0.28);
+  --warning: #8a5f14;
+  --warning-soft: rgba(138, 95, 20, 0.11);
+  --danger: #a63e38;
+  --danger-soft: rgba(166, 62, 56, 0.1);
+  --danger-border: rgba(166, 62, 56, 0.28);
 
-  --q2: #2563eb;
-  --q2-bg: #eff6ff;
-  --q2-border: rgba(37, 99, 235, 0.22);
+  /* 四象限低饱和矿物语义色 */
+  --q1: #a63e38;
+  --q1-bg: #f9e8e4;
+  --q1-border: #e6b8b1;
 
-  --q3: #d97706;
-  --q3-bg: #fffbeb;
-  --q3-border: rgba(217, 119, 6, 0.24);
+  --q2: #2d6484;
+  --q2-bg: #e8f1f7;
+  --q2-border: #b6d0e2;
 
-  --q4: #64748b;
-  --q4-bg: #f1f5f9;
-  --q4-border: rgba(100, 116, 139, 0.22);
+  --q3: #8a5f14;
+  --q3-bg: #f8efd8;
+  --q3-border: #e3ce9f;
 
-  /* AI Soft Aurora 柔雾胶囊语言 */
-  --ai-accent: #5b5ce6;
-  --ai-surface: linear-gradient(135deg, #eef2ff 0%, #f0f9ff 100%);
-  --ai-border: rgba(91, 92, 230, 0.22);
+  --q4: #6a655b;
+  --q4-bg: #eeeade;
+  --q4-border: #d3cdbd;
 
-  /* 阴影与圆角 */
-  --shadow-card: 0 4px 18px rgba(15, 23, 42, 0.045);
-  --shadow-float: 0 10px 28px rgba(15, 23, 42, 0.11);
-  --shadow-brand: 0 8px 20px rgba(59, 111, 245, 0.34);
+  /* AI 纸页眉批（Editorial Marginalia） */
+  --ai-accent: #7c5628;
+  --ai-surface: rgba(124, 86, 40, 0.065);
+  --ai-border: rgba(124, 86, 40, 0.26);
+  --ai-ink: #fdf9f2;
 
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-card: 18px;
-  --radius-sheet: 24px;
+  /* 极克制阴影与圆角 */
+  --shadow-card: 0 1px 2px rgba(34, 31, 24, 0.045);
+  --shadow-float: 0 10px 28px rgba(34, 31, 24, 0.11);
+  --shadow-brand: 0 4px 12px rgba(47, 106, 141, 0.22);
+  --shadow-frame: 0 0 44px rgba(34, 31, 24, 0.09);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-card: 14px;
+  --radius-sheet: 22px;
   --radius-pill: 999px;
 
-  --tabbar-height: 64px;
+  --tabbar-height: 58px;
+  --mobile-frame-width: 440px;
+  --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Songti SC', 'Source Han Serif SC', 'Noto Serif SC', 'STSong', Georgia, serif;
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
 }
 
+/* 墨色深炭主题（与 Web 端默认暗色 100% 同源） */
 .theme-dark {
-  --bg-canvas: #0f1219;
-  --bg-card: #181d28;
-  --bg-subtle: #222938;
-  --bg-elevated: #1e2433;
-  --border-hair: rgba(241, 245, 249, 0.09);
-  --border-strong: rgba(241, 245, 249, 0.16);
-  --border-input: #334155;
-  --input-bg: #111622;
-  --input-focus-ring: rgba(96, 141, 255, 0.22);
+  --bg-desktop: #151412;
+  --bg-canvas: #201e1c;
+  --bg-canvas-glass: rgba(32, 30, 28, 0.88);
+  --bg-card: #2a2926;
+  --bg-card-glass: rgba(42, 41, 38, 0.92);
+  --bg-subtle: #33322e;
+  --bg-elevated: #31302c;
 
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --border-hair: #423f3a;
+  --border-strong: #57544d;
+  --border-input: #4f4b44;
+  --input-bg: #242220;
+  --input-focus-ring: rgba(156, 199, 232, 0.18);
 
-  --brand: #608dff;
-  --brand-soft: rgba(96, 141, 255, 0.16);
-  --brand-ink: #ffffff;
+  --text-primary: #f2efe7;
+  --text-secondary: #c9c4b8;
+  --text-muted: #989388;
 
-  --success: #34d399;
-  --success-soft: rgba(16, 185, 129, 0.15);
-  --warning: #fbbf24;
-  --warning-soft: rgba(245, 158, 11, 0.16);
-  --danger: #f87171;
-  --danger-soft: rgba(239, 68, 68, 0.16);
+  --brand: #9cc7e8;
+  --brand-soft: rgba(156, 199, 232, 0.14);
+  --brand-border: rgba(156, 199, 232, 0.28);
+  --brand-ink: #10222d;
 
-  --q1: #f87171;
-  --q1-bg: rgba(239, 68, 68, 0.14);
-  --q1-border: rgba(248, 113, 113, 0.28);
+  --success: #7fd6ae;
+  --success-soft: rgba(127, 214, 174, 0.13);
+  --success-border: rgba(127, 214, 174, 0.3);
+  --warning: #f0c375;
+  --warning-soft: rgba(240, 195, 117, 0.14);
+  --danger: #f09595;
+  --danger-soft: rgba(240, 149, 149, 0.14);
+  --danger-border: rgba(240, 149, 149, 0.3);
 
-  --q2: #60a5fa;
-  --q2-bg: rgba(59, 130, 246, 0.15);
-  --q2-border: rgba(96, 165, 250, 0.28);
+  --q1: #f09595;
+  --q1-bg: #39201d;
+  --q1-border: #6d3b34;
 
-  --q3: #fbbf24;
-  --q3-bg: rgba(245, 158, 11, 0.15);
-  --q3-border: rgba(251, 191, 36, 0.28);
+  --q2: #8ec5e8;
+  --q2-bg: #16262f;
+  --q2-border: #33586b;
 
-  --q4: #94a3b8;
-  --q4-bg: rgba(148, 163, 184, 0.14);
-  --q4-border: rgba(148, 163, 184, 0.24);
+  --q3: #f0c375;
+  --q3-bg: #2f2614;
+  --q3-border: #6d5427;
 
-  --ai-accent: #818cf8;
-  --ai-surface: linear-gradient(135deg, rgba(99, 102, 241, 0.18) 0%, rgba(56, 189, 248, 0.12) 100%);
-  --ai-border: rgba(129, 140, 248, 0.3);
+  --q4: #a9a498;
+  --q4-bg: #2b2a26;
+  --q4-border: #4e4b44;
 
-  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.28);
-  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45);
-  --shadow-brand: 0 8px 22px rgba(96, 141, 255, 0.3);
+  --ai-accent: #c9b58c;
+  --ai-surface: rgba(201, 181, 140, 0.085);
+  --ai-border: rgba(201, 181, 140, 0.32);
+  --ai-ink: #1e1a12;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.48);
+  --shadow-brand: 0 4px 14px rgba(0, 0, 0, 0.32);
+  --shadow-frame: 0 0 48px rgba(0, 0, 0, 0.45);
 }

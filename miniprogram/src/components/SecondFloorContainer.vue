@@ -377,9 +377,19 @@ defineExpose({ openFloor, closeFloor, isOpen })
   justify-content: center;
 }
 
+/* #ifdef H5 */
+@media (min-width: 540px) {
+  .sf-peek,
+  .sf-second-floor {
+    max-width: var(--mobile-frame-width);
+    margin: 0 auto;
+  }
+}
+/* #endif */
+
 .sf-peek__inner {
   width: 100%;
-  max-width: 460px;
+  max-width: var(--mobile-frame-width);
   padding: 12px 18px 14px;
   display: flex;
   flex-direction: column;
@@ -457,7 +467,7 @@ defineExpose({ openFloor, closeFloor, isOpen })
   justify-content: space-between;
   padding: calc(env(safe-area-inset-top) + 20px) 18px
     calc(env(safe-area-inset-bottom) + 22px);
-  max-width: 520px;
+  max-width: var(--mobile-frame-width);
   width: 100%;
   margin: 0 auto;
 }

@@ -9,9 +9,9 @@
     </view>
 
     <view class="focus-body">
-      <text class="focus-title">{{ task?.title || '专注计时' }}</text>
+      <text class="focus-title editorial-title">{{ task?.title || '专注计时' }}</text>
       <view v-if="task?.firstStep" class="focus-step">
-        <text>▸ {{ task.firstStep }}</text>
+        <text>{{ task.firstStep }}</text>
       </view>
 
       <!-- 大圆环计时器 / 待机旋钮调时 -->
@@ -31,7 +31,7 @@
         >
           <view class="ring-inner">
             <text class="ring-mode">{{ modeLabel }}</text>
-            <text class="ring-time num">{{ formattedTime }}</text>
+            <text class="ring-time editorial-title num">{{ formattedTime }}</text>
             <text class="ring-sub">
               {{ phase === 'running' ? '保持呼吸，只推进这一小块' : phase === 'done' ? '本轮专注已记录' : '先从两分钟起步' }}
             </text>
@@ -484,6 +484,18 @@ function goBack() {
   flex-direction: column;
 }
 
+/* #ifdef H5 */
+@media (min-width: 540px) {
+  .focus-shell {
+    max-width: var(--mobile-frame-width);
+    margin: 0 auto;
+    border-left: 1px solid var(--border-hair);
+    border-right: 1px solid var(--border-hair);
+    box-shadow: var(--shadow-frame);
+  }
+}
+/* #endif */
+
 .focus-top {
   display: flex;
   align-items: center;
@@ -521,21 +533,19 @@ function goBack() {
 }
 
 .focus-title {
-  font-size: 20px;
-  font-weight: 800;
+  font-size: 21px;
   text-align: center;
   color: var(--text-primary);
-  line-height: 1.35;
+  line-height: 1.38;
 }
 
 .focus-step {
-  padding: 8px 14px;
-  border-radius: var(--radius-md);
-  background: var(--bg-card);
-  border: 1px solid var(--border-hair);
+  padding: 6px 12px;
+  border-left: 2px solid var(--border-strong);
   font-size: 13px;
   color: var(--text-secondary);
-  text-align: center;
+  text-align: left;
+  max-width: 100%;
 }
 
 .ring-wrap {
@@ -639,14 +649,15 @@ function goBack() {
 
 .eyecare-card {
   width: 100%;
-  padding: 13px 15px;
-  border-radius: 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
   background: var(--success-soft);
-  border: 1px solid rgba(16, 185, 129, 0.28);
+  border: 1px solid var(--success-border);
+  border-left: 2.5px solid var(--success);
   display: flex;
   flex-direction: column;
   gap: 7px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .eyecare-card__head {
@@ -675,9 +686,9 @@ function goBack() {
 }
 
 .eyecare-card__track {
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
-  background: rgba(16, 185, 129, 0.18);
+  background: var(--bg-subtle);
   overflow: hidden;
 }
 

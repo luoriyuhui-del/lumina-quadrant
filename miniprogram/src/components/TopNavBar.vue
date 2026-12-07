@@ -6,12 +6,13 @@
     >
       <view class="top-nav__left">
         <text class="top-nav__eyebrow" v-if="subtitle">{{ subtitle }}</text>
-        <text class="top-nav__title">{{ title }}</text>
+        <text class="top-nav__title editorial-title">{{ title }}</text>
       </view>
       <view class="top-nav__right">
         <slot name="right" />
         <view
           class="avatar-pill tap-scale"
+          :class="{ 'is-demo': auth.user?.demo }"
           role="button"
           aria-label="打开个人中心与 AI 状态"
           @tap="openProfile"
@@ -36,27 +37,26 @@ defineProps<{
 
 const auth = useAuthStore()
 const ui = useUiStore()
-const topPadding = ref(12)
+const topPadding = ref(10)
 const rightPadding = ref(16)
-const barMinHeight = ref(48)
+const barMinHeight = ref(46)
 
 onMounted(() => {
   try {
     const info = uni.getSystemInfoSync()
-    topPadding.value = Math.max(12, info.statusBarHeight || 12)
+    topPadding.value = Math.max(10, info.statusBarHeight || 10)
     // #ifdef MP-WEIXIN
     if (typeof uni.getMenuButtonBoundingClientRect === 'function') {
       const capsule = uni.getMenuButtonBoundingClientRect()
       if (capsule && capsule.width > 0 && info.windowWidth > 0) {
-        // 为微信右上角原生胶囊按钮留出安全避让区，避免头像胶囊被遮挡
         rightPadding.value = Math.max(16, Math.ceil(info.windowWidth - capsule.left + 10))
-        topPadding.value = Math.max(info.statusBarHeight || 12, Math.floor(capsule.top - 4))
-        barMinHeight.value = Math.max(44, Math.ceil(capsule.height + 12))
+        topPadding.value = Math.max(info.statusBarHeight || 10, Math.floor(capsule.top - 4))
+        barMinHeight.value = Math.max(44, Math.ceil(capsule.height + 10))
       }
     }
     // #endif
   } catch {
-    topPadding.value = 12
+    topPadding.value = 10
     rightPadding.value = 16
   }
   if (auth.user) {
@@ -82,15 +82,17 @@ function openProfile() {
   position: sticky;
   top: 0;
   z-index: 200;
-  background: var(--bg-canvas);
-  backdrop-filter: blur(12px);
+  background: var(--bg-canvas-glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border-hair);
 }
 
 .top-nav__bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 16px 8px;
+  padding: 8px 16px 10px;
   gap: 12px;
 }
 
@@ -103,15 +105,13 @@ function openProfile() {
 .top-nav__eyebrow {
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: var(--text-muted);
-  text-transform: uppercase;
+  line-height: 1.3;
 }
 
 .top-nav__title {
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 21px;
   color: var(--text-primary);
   line-height: 1.25;
 }
@@ -125,32 +125,42 @@ function openProfile() {
 
 .avatar-pill {
   position: relative;
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 999px;
   background: var(--bg-card);
-  border: 1px solid var(--border-hair);
-  box-shadow: var(--shadow-card);
+  border: 1px solid var(--border-strong);
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+}
+
+.avatar-pill.is-demo {
+  border-color: var(--ai-accent);
+  background: var(--ai-surface);
 }
 
 .avatar-text {
+  font-family: var(--font-display);
   font-size: 14px;
-  font-weight: 700;
-  color: var(--brand);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.avatar-pill.is-demo .avatar-text {
+  color: var(--ai-accent);
 }
 
 .avatar-dot {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: 0;
+  right: 0;
   width: 8px;
   height: 8px;
   border-radius: 999px;
   background: var(--ai-accent);
-  border: 1.5px solid var(--bg-card);
+  border: 1.5px solid var(--bg-canvas);
 }
 
 .avatar-dot--live {

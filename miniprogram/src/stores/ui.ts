@@ -6,6 +6,14 @@ import type { AiStatus, Quadrant, Task } from '@/api/types'
 const THEME_KEY = 'lumina_mp_theme'
 const CALM_KEY = 'lumina_mp_calm'
 
+function syncDocumentTheme(isDark: boolean) {
+  /* #ifdef H5 */
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
+  }
+  /* #endif */
+}
+
 export const useUiStore = defineStore('ui', () => {
   const dark = ref(false)
   const calmMode = ref(false)
@@ -24,6 +32,7 @@ export const useUiStore = defineStore('ui', () => {
       dark.value = false
       calmMode.value = false
     }
+    syncDocumentTheme(dark.value)
   }
 
   function toggleCalmMode() {
@@ -37,6 +46,7 @@ export const useUiStore = defineStore('ui', () => {
 
   function toggleDark() {
     dark.value = !dark.value
+    syncDocumentTheme(dark.value)
     try {
       uni.setStorageSync(THEME_KEY, dark.value ? 'dark' : 'light')
     } catch {

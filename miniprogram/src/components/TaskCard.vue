@@ -1,6 +1,6 @@
 <template>
   <view class="task-swipe-wrap">
-    <!-- 底层清透 Bento 快捷动作槽（一段三按钮 / 二段重滑直接完成） -->
+    <!-- 底层编辑部左滑快捷槽（一段三钮 / 二段重滑直接完成） -->
     <view
       v-if="!isClosed"
       class="swipe-tray"
@@ -8,7 +8,7 @@
       :style="trayStyle"
     >
       <view v-if="heavyArmed" class="swipe-heavy-banner">
-        <wd-icon name="check" size="18px" color="#ffffff" />
+        <wd-icon name="check" size="17px" color="#ffffff" />
         <text class="swipe-heavy-banner__text">松手直接完成</text>
       </view>
       <view v-else class="swipe-actions">
@@ -17,7 +17,7 @@
           :style="btnRevealStyle(0)"
           @tap="openMove"
         >
-          <wd-icon name="view-module" size="16px" color="var(--q2)" />
+          <wd-icon name="view-module" size="15px" color="var(--q2)" />
           <text class="swipe-btn__label">换象限</text>
         </view>
         <view
@@ -25,7 +25,7 @@
           :style="btnRevealStyle(1)"
           @tap="handleSwipeAction('postpone')"
         >
-          <wd-icon name="time" size="16px" color="var(--q3)" />
+          <wd-icon name="time" size="15px" color="var(--q3)" />
           <text class="swipe-btn__label">顺延</text>
         </view>
         <view
@@ -33,19 +33,16 @@
           :style="btnRevealStyle(2)"
           @tap="handleSwipeAction('complete')"
         >
-          <wd-icon name="check" size="16px" color="var(--success)" />
+          <wd-icon name="check" size="15px" color="var(--success)" />
           <text class="swipe-btn__label">完成</text>
         </view>
       </view>
     </view>
 
-    <!-- 顶层可左滑任务卡 -->
+    <!-- 顶层轻盈纸页任务卡 -->
     <view
-      class="task-card bento-card"
-      :class="[
-        `task-card--${task.quadrant}`,
-        { 'is-closed': isClosed, 'is-swiping': dragging },
-      ]"
+      class="task-card"
+      :class="{ 'is-closed': isClosed, 'is-swiping': dragging }"
       :style="cardTranslateStyle"
       @touchstart="onTouchStart"
       @touchmove="onTouchMove"
@@ -57,7 +54,7 @@
       <view class="task-card__main">
         <view
           class="check-circle tap-scale"
-          :class="{ 'is-done': task.status === 'COMPLETED' }"
+          :class="[`check-circle--${task.quadrant}`, { 'is-done': task.status === 'COMPLETED' }]"
           role="button"
           :aria-label="isClosed ? `重新打开 ${task.title}` : `完成 ${task.title}`"
           @tap.stop="toggleComplete"
@@ -65,7 +62,7 @@
           <wd-icon
             v-if="task.status === 'COMPLETED'"
             name="check"
-            size="13px"
+            size="12px"
             color="#ffffff"
           />
         </view>
@@ -78,7 +75,7 @@
               class="focus-chip tap-scale"
               @tap.stop="$emit('focus', task)"
             >
-              <wd-icon name="clock" size="12px" color="var(--brand)" />
+              <wd-icon name="clock" size="11px" color="var(--brand)" />
               <text>专注</text>
             </view>
             <view
@@ -90,21 +87,21 @@
             </view>
           </view>
 
-          <view v-if="task.firstStep" class="first-step-pill">
-            <text class="first-step-pill__arrow">▸</text>
-            <text class="first-step-pill__text">{{ task.firstStep }}</text>
+          <view v-if="task.firstStep" class="first-step-note">
+            <text class="first-step-note__text">{{ task.firstStep }}</text>
           </view>
 
           <view class="task-card__meta">
-            <text class="q-badge" :class="`q-badge--${task.quadrant}`">
-              {{ task.quadrant }}
-            </text>
+            <view class="q-tag" :class="`q-tag--${task.quadrant}`">
+              <view class="q-tag__dot" />
+              <text>{{ task.quadrant }}</text>
+            </view>
             <text class="meta-item">{{ formatCnDate(task.plannedDate) }}</text>
             <text v-if="task.estimateMinutes" class="meta-item num">
               {{ task.estimateMinutes }}m
             </text>
             <text v-if="task.subtasks.length > 0" class="meta-item num">
-              子任务 {{ doneSubtasks }}/{{ task.subtasks.length }}
+              {{ doneSubtasks }}/{{ task.subtasks.length }} 步
             </text>
             <text v-if="(task.postponeCount ?? 0) > 0" class="meta-item meta-warn num">
               顺延 {{ task.postponeCount }} 次
@@ -113,13 +110,11 @@
 
           <view
             v-if="isStuck"
-            class="stuck-pill tap-scale"
+            class="stuck-note tap-scale"
             @tap.stop="$emit('unstuck', task)"
           >
-            <wd-icon name="tips" size="13px" color="var(--q3)" />
-            <text class="stuck-pill__text">
-              {{ stuckLabel }} · AI 帮我拆一步
-            </text>
+            <wd-icon name="tips" size="12px" color="var(--ai-accent)" />
+            <text class="stuck-note__text">{{ stuckLabel }} · AI 帮我拆一步</text>
           </view>
         </view>
       </view>
@@ -148,8 +143,8 @@ const emit = defineEmits<{
 
 const ui = useUiStore()
 const busy = ref(false)
-const OPEN_WIDTH = 194
-const HEAVY_THRESHOLD = 232
+const OPEN_WIDTH = 190
+const HEAVY_THRESHOLD = 228
 
 const offsetX = ref(0)
 const dragging = ref(false)
@@ -177,7 +172,7 @@ const isStuck = computed(
 )
 const stuckLabel = computed(() => {
   if (days.value >= 3 && postpones.value >= 2) {
-    return `躺了 ${days.value} 天 · 顺延 ${postpones.value} 次`
+    return `停留 ${days.value} 天 · 顺延 ${postpones.value} 次`
   }
   if (postpones.value >= 2) return `已顺延 ${postpones.value} 次`
   return `已停留 ${days.value} 天`
@@ -201,7 +196,7 @@ const trayStyle = computed(() => ({
 
 function btnRevealStyle(slotIndex: number) {
   const p = clamp((revealProgress.value - slotIndex * 0.08) / 0.84, 0, 1)
-  const scale = ui.calmMode ? 1 : 0.82 + 0.18 * p
+  const scale = ui.calmMode ? 1 : 0.84 + 0.16 * p
   return {
     transform: `scale(${scale.toFixed(3)})`,
     opacity: (0.45 + 0.55 * p).toFixed(2),
@@ -247,7 +242,6 @@ function moveSwipe(x: number, y: number, prevent?: () => void) {
     offsetX.value = -dist
     heavyArmed.value = false
   } else {
-    // 超过一段宽度后进入 iOS 橡皮筋阻尼区间，支持二段重滑触发直接完成
     const extra = rubberBand(dist - OPEN_WIDTH, 180, 0.72)
     const total = OPEN_WIDTH + extra
     offsetX.value = -total
@@ -328,7 +322,7 @@ function onMouseDown(e: MouseEvent) {
   /* #ifdef H5 */
   if (e.button !== 0 || isClosed.value) return
   const target = e.target as HTMLElement | null
-  if (target?.closest('.check-circle, .focus-chip, .reopen-chip, .stuck-pill')) {
+  if (target?.closest('.check-circle, .focus-chip, .reopen-chip, .stuck-note')) {
     return
   }
   mouseActive = true
@@ -388,7 +382,7 @@ function openMove() {
 <style scoped lang="scss">
 .task-swipe-wrap {
   position: relative;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   border-radius: var(--radius-card);
   overflow: hidden;
   background: var(--bg-canvas);
@@ -397,14 +391,20 @@ function openMove() {
 .task-card {
   position: relative;
   z-index: 2;
-  padding: 13px 14px;
-  border-left: 3px solid transparent;
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  background: var(--bg-card);
+  border: 1px solid var(--border-hair);
   will-change: transform;
   touch-action: pan-y;
 }
 
 .task-card.is-swiping {
   user-select: none;
+}
+
+.task-card.is-closed {
+  opacity: 0.6;
 }
 
 .swipe-tray {
@@ -428,45 +428,13 @@ function openMove() {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-width: 196px;
+  min-width: 190px;
   padding: 0 18px;
   border-radius: var(--radius-md);
   background: var(--success);
   color: #ffffff;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
-  box-shadow: 0 8px 20px rgba(16, 185, 129, 0.28);
-  animation: swipe-pop 200ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes swipe-pop {
-  from {
-    transform: scale(0.92);
-  }
-  to {
-    transform: scale(1);
-  }
-}
-
-.swipe-heavy-banner__text {
-  line-height: 1;
-}
-
-.task-card--Q1 {
-  border-left-color: var(--q1);
-}
-.task-card--Q2 {
-  border-left-color: var(--q2);
-}
-.task-card--Q3 {
-  border-left-color: var(--q3);
-}
-.task-card--Q4 {
-  border-left-color: var(--q4);
-}
-
-.task-card.is-closed {
-  opacity: 0.62;
 }
 
 .task-card__main {
@@ -476,16 +444,29 @@ function openMove() {
 }
 
 .check-circle {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   margin-top: 1px;
   border-radius: 999px;
-  border: 2px solid var(--border-strong);
+  border: 1.75px solid var(--border-strong);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   cursor: pointer;
+}
+
+.check-circle--Q1 {
+  border-color: var(--q1);
+}
+.check-circle--Q2 {
+  border-color: var(--q2);
+}
+.check-circle--Q3 {
+  border-color: var(--q3);
+}
+.check-circle--Q4 {
+  border-color: var(--q4);
 }
 
 .check-circle.is-done {
@@ -498,21 +479,21 @@ function openMove() {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 
 .task-card__top {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 
 .task-card__title {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--text-primary);
-  line-height: 1.4;
+  line-height: 1.42;
   word-break: break-word;
 }
 
@@ -527,9 +508,10 @@ function openMove() {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
   background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
   color: var(--brand);
   font-size: 11.5px;
   font-weight: 600;
@@ -538,83 +520,83 @@ function openMove() {
 
 .reopen-chip {
   background: var(--bg-subtle);
+  border-color: var(--border-hair);
   color: var(--text-secondary);
 }
 
-.first-step-pill {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  padding: 6px 9px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
+/* 编辑部细竖线微步引文（彻底告别套娃灰盒子） */
+.first-step-note {
+  padding-left: 9px;
+  border-left: 2px solid var(--border-strong);
+}
+
+.first-step-note__text {
   font-size: 12.5px;
   color: var(--text-secondary);
   line-height: 1.45;
-}
-
-.first-step-pill__arrow {
-  color: var(--brand);
-  font-size: 11px;
 }
 
 .task-card__meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
+  gap: 6px 9px;
 }
 
-.q-badge {
-  padding: 2px 7px;
-  border-radius: 6px;
+.q-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
   font-weight: 700;
 }
 
-.q-badge--Q1 {
-  background: var(--q1-bg);
+.q-tag__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.q-tag--Q1 {
   color: var(--q1);
 }
-.q-badge--Q2 {
-  background: var(--q2-bg);
+.q-tag--Q2 {
   color: var(--q2);
 }
-.q-badge--Q3 {
-  background: var(--q3-bg);
+.q-tag--Q3 {
   color: var(--q3);
 }
-.q-badge--Q4 {
-  background: var(--q4-bg);
+.q-tag--Q4 {
   color: var(--q4);
 }
 
 .meta-item {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-muted);
 }
 
 .meta-warn {
   color: var(--q3);
-  font-weight: 500;
+  font-weight: 600;
 }
 
-.stuck-pill {
+.stuck-note {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   align-self: flex-start;
-  padding: 5px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--q3-bg);
-  border: 1px solid var(--q3-border);
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--ai-surface);
+  border: 1px solid var(--ai-border);
   cursor: pointer;
 }
 
-.stuck-pill__text {
-  font-size: 12px;
+.stuck-note__text {
+  font-size: 11.5px;
   font-weight: 600;
-  color: var(--q3);
+  color: var(--ai-accent);
 }
 
 .swipe-actions {
@@ -632,23 +614,11 @@ function openMove() {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  width: 58px;
+  width: 56px;
   border-radius: var(--radius-md);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
-  transition:
-    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 160ms ease,
-    opacity 160ms ease;
-}
-
-.swipe-btn:active {
-  transform: scale(0.94);
-}
-
-.swipe-btn__label {
-  line-height: 1.1;
 }
 
 .swipe-btn--quad {
@@ -658,7 +628,7 @@ function openMove() {
 }
 
 .swipe-btn--postpone {
-  background: var(--warning-soft);
+  background: var(--q3-bg);
   color: var(--q3);
   border: 1px solid var(--q3-border);
 }
@@ -666,6 +636,6 @@ function openMove() {
 .swipe-btn--done {
   background: var(--success-soft);
   color: var(--success);
-  border: 1px solid rgba(16, 185, 129, 0.28);
+  border: 1px solid var(--success-border);
 }
 </style>

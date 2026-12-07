@@ -1,7 +1,7 @@
 <template>
-  <view v-if="!hasBriefing" class="briefing-strip bento-card">
+  <view v-if="!hasBriefing" class="briefing-strip ai-card">
     <view class="briefing-strip__left">
-      <wd-icon name="star-on" size="14px" color="var(--ai-accent)" />
+      <wd-icon name="star-on" size="13px" color="var(--ai-accent)" />
       <text class="briefing-strip__title">AI 晨间减法简报</text>
     </view>
     <button
@@ -13,8 +13,8 @@
     </button>
   </view>
 
-  <view v-else class="briefing-card bento-card" :class="tierClass">
-    <view class="briefing-head">
+  <view v-else class="briefing-card ai-card" :class="tierClass">
+    <view class="briefing-head" @tap="collapsed = !collapsed">
       <view class="briefing-head__left">
         <text class="briefing-badge">{{ tierLabel }}</text>
         <text v-if="briefing?.yesterdaySummary" class="briefing-sub">
@@ -22,16 +22,18 @@
         </text>
       </view>
       <view class="briefing-head__right">
-        <text class="briefing-link" @tap="generate(true)">
+        <text class="briefing-link" @tap.stop="generate(true)">
           {{ busy ? '…' : '刷新' }}
         </text>
-        <text class="briefing-link" @tap="collapsed = !collapsed">
+        <text class="briefing-link briefing-link--primary">
           {{ collapsed ? '展开' : '收起' }}
         </text>
       </view>
     </view>
 
-    <text class="briefing-headline">{{ briefing?.headline }}</text>
+    <text class="briefing-headline" @tap="collapsed = !collapsed">
+      {{ briefing?.headline }}
+    </text>
 
     <view v-if="!collapsed && (focusItems.length > 0 || deferItems.length > 0)" class="briefing-body">
       <view v-if="focusItems.length > 0" class="briefing-section">
@@ -109,7 +111,8 @@ const emit = defineEmits<{
 }>()
 
 const busy = ref(false)
-const collapsed = ref(false)
+// 已有缓存默认收起为单行眉批，避免首屏过长；主动生成/刷新时自动展开
+const collapsed = ref(true)
 const deferredIds = ref<number[]>([])
 const deferBusyId = ref<number | null>(null)
 
@@ -188,8 +191,8 @@ async function executeDefer(item: MorningDeferItem) {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 11px 14px;
-  margin-bottom: 12px;
+  padding: 9px 13px;
+  margin-bottom: 10px;
 }
 
 .briefing-strip__left {
@@ -199,34 +202,35 @@ async function executeDefer(item: MorningDeferItem) {
 }
 
 .briefing-strip__title {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text-primary);
 }
 
 .briefing-strip__btn {
   margin: 0;
-  padding: 5px 12px;
-  border-radius: var(--radius-pill);
-  background: var(--ai-surface);
+  padding: 4px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
   border: 1px solid var(--ai-border);
   color: var(--ai-accent);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.4;
 }
 
 .briefing-card {
-  padding: 14px;
-  margin-bottom: 14px;
+  padding: 12px 13px;
+  margin-bottom: 10px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  border-left: 3px solid var(--ai-accent);
+  gap: 8px;
 }
 
 .briefing-card.is-rest {
-  border-left-color: #2f9e66;
+  background: var(--success-soft);
+  border-color: var(--success-border);
+  border-left-color: var(--success);
 }
 
 .briefing-head {
@@ -234,6 +238,7 @@ async function executeDefer(item: MorningDeferItem) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  cursor: pointer;
 }
 
 .briefing-head__left {
@@ -244,17 +249,14 @@ async function executeDefer(item: MorningDeferItem) {
 }
 
 .briefing-badge {
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--ai-surface);
-  color: var(--ai-accent);
   font-size: 11px;
   font-weight: 700;
+  color: var(--ai-accent);
+  letter-spacing: 0.02em;
 }
 
 .briefing-card.is-rest .briefing-badge {
-  background: rgba(47, 158, 102, 0.14);
-  color: #2f9e66;
+  color: var(--success);
 }
 
 .briefing-sub {
@@ -272,20 +274,27 @@ async function executeDefer(item: MorningDeferItem) {
 .briefing-link {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.briefing-link--primary {
+  color: var(--ai-accent);
 }
 
 .briefing-headline {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text-primary);
   line-height: 1.45;
+  cursor: pointer;
 }
 
 .briefing-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding-top: 4px;
 }
 
 .briefing-section {
@@ -310,8 +319,9 @@ async function executeDefer(item: MorningDeferItem) {
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border-hair);
 }
 
 .q-chip {
@@ -347,14 +357,15 @@ async function executeDefer(item: MorningDeferItem) {
 
 .briefing-go,
 .briefing-defer {
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
   font-size: 11.5px;
   font-weight: 600;
   flex-shrink: 0;
-  background: var(--bg-card);
+  background: var(--bg-subtle);
   border: 1px solid var(--border-hair);
   color: var(--brand);
+  cursor: pointer;
 }
 
 .briefing-defer {
@@ -362,7 +373,8 @@ async function executeDefer(item: MorningDeferItem) {
 }
 
 .briefing-defer.is-done {
-  color: #2f9e66;
-  border-color: rgba(47, 158, 102, 0.35);
+  color: var(--success);
+  border-color: var(--success-border);
+  background: var(--success-soft);
 }
 </style>

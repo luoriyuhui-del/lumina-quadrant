@@ -13,6 +13,28 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* #ifdef H5 */
+html[data-theme='dark'],
+html[data-theme='dark'] body,
+html[data-theme='dark'] uni-page-body {
+  background-color: #201e1c;
+}
+
+@media (min-width: 540px) {
+  html,
+  body,
+  uni-page-body {
+    background-color: #e8e2d4 !important;
+  }
+
+  html[data-theme='dark'],
+  html[data-theme='dark'] body,
+  html[data-theme='dark'] uni-page-body {
+    background-color: #151412 !important;
+  }
+}
+/* #endif */
+
 view,
 text,
 scroll-view,
@@ -27,14 +49,29 @@ button::after {
 }
 
 .page-shell {
+  position: relative;
   min-height: 100vh;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 28px);
 }
 
+/* #ifdef H5 */
+@media (min-width: 540px) {
+  .page-shell {
+    max-width: var(--mobile-frame-width);
+    margin: 0 auto;
+    border-left: 1px solid var(--border-hair);
+    border-right: 1px solid var(--border-hair);
+    box-shadow: var(--shadow-frame);
+  }
+}
+/* #endif */
+
 .page-body {
-  padding: 12px 16px 24px;
+  position: relative;
+  z-index: 1;
+  padding: 10px 16px 24px;
 }
 
 .bento-card {
@@ -48,22 +85,30 @@ button::after {
   background: var(--ai-surface);
   border-radius: var(--radius-card);
   border: 1px solid var(--ai-border);
+  border-left: 2.5px solid var(--ai-accent);
 }
 
 .num {
   font-variant-numeric: tabular-nums;
 }
 
+.editorial-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
 .section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 18px 2px 10px;
+  margin: 18px 2px 8px;
 }
 
 .section-title {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   color: var(--text-secondary);
 }
 
@@ -78,8 +123,8 @@ button::after {
 }
 
 .tap-scale:active {
-  transform: scale(0.975);
-  opacity: 0.92;
+  transform: scale(0.98);
+  opacity: 0.9;
 }
 
 .pill-btn {
@@ -90,11 +135,11 @@ button::after {
   min-height: 44px;
   margin: 0;
   padding: 0 18px;
-  border-radius: var(--radius-pill);
-  font-size: 14.5px;
+  border-radius: var(--radius-md);
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.25;
-  border: none;
+  border: 1px solid transparent;
   cursor: pointer;
 }
 
@@ -107,19 +152,21 @@ button::after {
 .pill-btn--soft {
   background: var(--bg-subtle);
   color: var(--text-primary);
+  border-color: var(--border-hair);
 }
 
 .pill-btn--ai {
-  background: linear-gradient(135deg, #4f46e5 0%, #3b6ff5 100%);
-  color: #ffffff;
-  box-shadow: 0 8px 20px rgba(79, 70, 229, 0.26);
+  background: var(--ai-accent);
+  color: var(--ai-ink);
+  box-shadow: var(--shadow-card);
 }
 
 .empty-box {
-  padding: 32px 20px;
+  padding: 28px 18px;
   text-align: center;
   color: var(--text-muted);
   font-size: 13.5px;
+  line-height: 1.6;
 }
 
 .sheet-mask {
@@ -135,7 +182,7 @@ button::after {
 .sheet-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(24, 21, 16, 0.46);
   z-index: 1;
 }
 
@@ -143,18 +190,19 @@ button::after {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 520px;
+  max-width: var(--mobile-frame-width);
   max-height: 86vh;
   overflow-y: auto;
   background: var(--bg-card);
   color: var(--text-primary);
+  border-top: 1px solid var(--border-hair);
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   padding: 12px 18px calc(20px + env(safe-area-inset-bottom));
   box-shadow: var(--shadow-float);
 }
 
 .sheet-handle {
-  width: 38px;
+  width: 36px;
   height: 4px;
   border-radius: 999px;
   background: var(--border-strong);
@@ -167,14 +215,12 @@ button::after {
   }
 }
 
-/* ---------- Soft Aurora 锥形动态边框（AI 流式 / 专注运行中专属） ---------- */
+/* ---------- 编辑部羊皮纸金流光边框（AI 流式 / 专注运行中专属） ---------- */
 .ai-conic-glow {
   position: relative;
   border: 1.5px solid var(--ai-accent);
-  box-shadow:
-    0 0 0 1px rgba(99, 102, 241, 0.16),
-    0 10px 28px rgba(79, 70, 229, 0.14);
-  animation: mp-aurora-breathe 2.6s ease-in-out infinite;
+  box-shadow: 0 0 0 1px var(--ai-border), 0 8px 22px rgba(124, 86, 40, 0.12);
+  animation: mp-aurora-breathe 2.8s ease-in-out infinite;
 }
 
 /* #ifdef H5 */
@@ -198,35 +244,33 @@ button::after {
     linear-gradient(var(--bg-card), var(--bg-card)),
     conic-gradient(
       from var(--mp-conic-angle),
-      rgba(99, 102, 241, 0.2) 0deg,
-      rgba(99, 102, 241, 0.2) 220deg,
-      #6366f1 295deg,
-      #38bdf8 340deg,
-      rgba(99, 102, 241, 0.2) 360deg
+      rgba(124, 86, 40, 0.18) 0deg,
+      rgba(124, 86, 40, 0.18) 225deg,
+      var(--ai-accent) 300deg,
+      var(--brand) 340deg,
+      rgba(124, 86, 40, 0.18) 360deg
     );
-  animation: mp-conic-spin 4.4s linear infinite;
+  animation: mp-conic-spin 4.6s linear infinite;
 }
 /* #endif */
 
 @keyframes mp-aurora-breathe {
   0%,
   100% {
-    border-color: rgba(99, 102, 241, 0.55);
-    box-shadow: 0 8px 24px rgba(79, 70, 229, 0.14);
+    border-color: var(--ai-border);
   }
   50% {
-    border-color: rgba(59, 130, 246, 0.85);
-    box-shadow: 0 10px 28px rgba(59, 130, 246, 0.24);
+    border-color: var(--ai-accent);
   }
 }
 
-/* ---------- H5 滚动透视列表景深（原生 Scroll-Driven，极克制护眼） ---------- */
+/* ---------- H5 滚动透视列表微景深（极克制护眼） ---------- */
 /* #ifdef H5 */
 @supports (animation-timeline: view()) {
   @keyframes mp-scroll-perspective {
     0% {
-      opacity: 0.86;
-      transform: perspective(900px) rotateX(3.2deg) scale(0.982);
+      opacity: 0.9;
+      transform: perspective(900px) rotateX(2.4deg) scale(0.988);
     }
     18%,
     82% {
@@ -234,8 +278,8 @@ button::after {
       transform: perspective(900px) rotateX(0deg) scale(1);
     }
     100% {
-      opacity: 0.86;
-      transform: perspective(900px) rotateX(-3.2deg) scale(0.982);
+      opacity: 0.9;
+      transform: perspective(900px) rotateX(-2.4deg) scale(0.988);
     }
   }
 

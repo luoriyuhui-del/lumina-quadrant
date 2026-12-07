@@ -1,6 +1,6 @@
 <template>
   <view class="page-shell" :class="{ 'theme-dark': ui.dark, 'theme-calm': ui.calmMode }">
-    <TopNavBar title="效能洞察" subtitle="Trends Bento">
+    <TopNavBar title="效能洞察" subtitle="节奏与心流观察">
       <template #right>
         <view class="window-seg">
           <view
@@ -17,27 +17,27 @@
     </TopNavBar>
 
     <view class="page-body">
-      <!-- 2×2 核心指标 Bento -->
-      <view class="kpi-grid">
-        <view class="bento-card kpi-card">
-          <text class="kpi-card__label">累计完成</text>
-          <text class="kpi-card__num num">{{ totalCompleted }}</text>
-          <text class="kpi-card__sub">近 {{ days }} 天任务</text>
+      <!-- 十字细线四宫格核心指标 -->
+      <view class="kpi-board bento-card">
+        <view class="kpi-cell">
+          <text class="kpi-cell__label">累计完成</text>
+          <text class="kpi-cell__num editorial-title num">{{ totalCompleted }}</text>
+          <text class="kpi-cell__sub">近 {{ days }} 天任务</text>
         </view>
-        <view class="bento-card kpi-card">
-          <text class="kpi-card__label">累计专注</text>
-          <text class="kpi-card__num num">{{ totalFocus }}</text>
-          <text class="kpi-card__sub">分钟深度投入</text>
+        <view class="kpi-cell">
+          <text class="kpi-cell__label">累计专注</text>
+          <text class="kpi-cell__num editorial-title num">{{ totalFocus }}</text>
+          <text class="kpi-cell__sub">分钟深度投入</text>
         </view>
-        <view class="bento-card kpi-card">
-          <text class="kpi-card__label">重要任务占比</text>
-          <text class="kpi-card__num num">{{ importantRatioText }}</text>
-          <text class="kpi-card__sub">Q1 + Q2 占比</text>
+        <view class="kpi-cell">
+          <text class="kpi-cell__label">重要任务占比</text>
+          <text class="kpi-cell__num editorial-title num">{{ importantRatioText }}</text>
+          <text class="kpi-cell__sub">Q1 + Q2 占比</text>
         </view>
-        <view class="bento-card kpi-card">
-          <text class="kpi-card__label">复盘记录</text>
-          <text class="kpi-card__num num">{{ reviewedCount }}</text>
-          <text class="kpi-card__sub">天完成每日反思</text>
+        <view class="kpi-cell">
+          <text class="kpi-cell__label">复盘记录</text>
+          <text class="kpi-cell__num editorial-title num">{{ reviewedCount }}</text>
+          <text class="kpi-cell__sub">天完成每日反思</text>
         </view>
       </view>
 
@@ -313,59 +313,39 @@ const activeHeatDays = computed(
 
 .window-seg__item.is-on {
   background: var(--brand);
-  color: #ffffff;
+  color: var(--brand-ink);
 }
 
-.kpi-grid {
+.kpi-board {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 1px;
+  background: var(--border-hair);
+  overflow: hidden;
   margin-bottom: 12px;
 }
 
-.kpi-card {
-  padding: 14px;
+.kpi-cell {
+  background: var(--bg-card);
+  padding: 14px 15px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-/* #ifdef H5 */
-.kpi-card {
-  position: relative;
-  overflow: hidden;
-  transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 220ms ease,
-    border-color 200ms ease;
-}
-
-.kpi-card:hover {
-  transform: translateY(-3px) scale(1.012);
-  border-color: var(--ai-border);
-  box-shadow: 0 12px 26px rgba(59, 111, 245, 0.12);
-}
-
-.theme-calm .kpi-card:hover {
-  transform: none;
-  box-shadow: var(--shadow-card);
-}
-/* #endif */
-
-.kpi-card__label {
-  font-size: 12px;
+.kpi-cell__label {
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--text-muted);
 }
 
-.kpi-card__num {
-  font-size: 26px;
-  font-weight: 800;
+.kpi-cell__num {
+  font-size: 25px;
   color: var(--text-primary);
   line-height: 1.15;
 }
 
-.kpi-card__sub {
+.kpi-cell__sub {
   font-size: 11.5px;
   color: var(--text-secondary);
 }
@@ -465,9 +445,9 @@ const activeHeatDays = computed(
 
 .bar-col__pillar {
   width: 100%;
-  max-width: 18px;
-  border-radius: 6px 6px 3px 3px;
-  background: linear-gradient(180deg, var(--brand) 0%, var(--ai-accent) 100%);
+  max-width: 16px;
+  border-radius: 5px 5px 2px 2px;
+  background: var(--brand);
 }
 
 .bar-col__pillar.is-empty {
@@ -487,18 +467,22 @@ const activeHeatDays = computed(
 
 .heat-cell {
   aspect-ratio: 1;
-  border-radius: 4px;
+  border-radius: 3px;
 }
 
 .heat-cell--l0 { background: var(--bg-subtle); }
-.heat-cell--l1 { background: rgba(59, 111, 245, 0.28); }
-.heat-cell--l2 { background: rgba(59, 111, 245, 0.52); }
-.heat-cell--l3 { background: rgba(59, 111, 245, 0.76); }
+.heat-cell--l1 { background: rgba(47, 106, 141, 0.25); }
+.heat-cell--l2 { background: rgba(47, 106, 141, 0.5); }
+.heat-cell--l3 { background: rgba(47, 106, 141, 0.75); }
 .heat-cell--l4 { background: var(--brand); }
 .heat-cell--rest {
-  background: rgba(16, 185, 129, 0.42);
-  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.72);
+  background: var(--success-soft);
+  box-shadow: inset 0 0 0 1px var(--success-border);
 }
+
+.theme-dark .heat-cell--l1 { background: rgba(156, 199, 232, 0.24); }
+.theme-dark .heat-cell--l2 { background: rgba(156, 199, 232, 0.48); }
+.theme-dark .heat-cell--l3 { background: rgba(156, 199, 232, 0.74); }
 
 .heat-rest-label {
   margin-right: 8px;
@@ -540,8 +524,9 @@ const activeHeatDays = computed(
 
 .flow-slot {
   padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  border: 1px solid var(--border-hair);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -549,6 +534,7 @@ const activeHeatDays = computed(
 
 .flow-slot.is-best {
   background: var(--brand-soft);
+  border-color: var(--brand-border);
 }
 
 .flow-slot__row {
@@ -566,9 +552,9 @@ const activeHeatDays = computed(
 .flow-slot__badge {
   margin-left: 5px;
   padding: 1px 6px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--brand);
-  color: #ffffff;
+  color: var(--brand-ink);
   font-size: 10px;
 }
 
@@ -579,9 +565,9 @@ const activeHeatDays = computed(
 }
 
 .flow-slot__track {
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.22);
+  background: var(--bg-subtle);
   overflow: hidden;
 }
 

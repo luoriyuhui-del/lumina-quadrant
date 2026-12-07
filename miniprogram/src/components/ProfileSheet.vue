@@ -40,7 +40,7 @@
       <view class="profile-actions">
         <view class="action-row tap-scale" @tap="ui.toggleDark">
           <text>外观主题</text>
-          <text class="action-row__right">{{ ui.dark ? '深海夜间' : '清透日间' }}</text>
+          <text class="action-row__right">{{ ui.dark ? '墨色深炭' : '纸本浅色' }}</text>
         </view>
 
         <view class="action-row tap-scale" @tap="ui.toggleCalmMode">
@@ -128,13 +128,15 @@ async function handleLogout() {
 }
 
 .profile-avatar {
-  width: 46px;
-  height: 46px;
-  border-radius: 16px;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
   background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
   color: var(--brand);
+  font-family: var(--font-display);
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;

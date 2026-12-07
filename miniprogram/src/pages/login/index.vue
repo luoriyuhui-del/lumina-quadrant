@@ -8,8 +8,8 @@
         <view class="brand-badge__dot brand-badge__dot--4" />
       </view>
       <text class="login-brand">Lumina Quadrant</text>
-      <text class="login-title">把重要的事，留在今天。</text>
-      <text class="login-sub">四象限清透排程 · AI 拆解第一步 · 流式日周复盘</text>
+      <text class="login-title editorial-title">把重要的事，留在今天。</text>
+      <text class="login-sub">四象限纸本排程 · AI 拆解第一步 · 流式日周复盘</text>
     </view>
 
     <view class="bento-card login-card">
@@ -31,25 +31,25 @@
       </view>
 
       <view v-if="errorMsg" class="error-banner">
-        <wd-icon name="tips" size="15px" color="#ef4444" />
+        <wd-icon name="tips" size="15px" color="var(--danger)" />
         <text class="error-banner__text">{{ errorMsg }}</text>
       </view>
 
       <view class="form-field">
         <text class="form-label">用户名</text>
         <view class="input-box" :class="{ 'is-focused': focusedField === 'username' }">
-          <wd-icon name="user" size="16px" :color="focusedField === 'username' ? '#3b6ff5' : '#94a3b8'" />
+          <wd-icon name="user" size="16px" :color="focusedField === 'username' ? 'var(--brand)' : 'var(--text-muted)'" />
           <input
             v-model="username"
             class="input-box__inner"
             placeholder="请输入用户名（注册需 3-32 位字母数字）"
-            placeholder-style="color: #94a3b8; font-size: 14px;"
+            placeholder-style="color: #8c8677; font-size: 14px;"
             confirm-type="next"
             @focus="focusedField = 'username'"
             @blur="focusedField = ''"
           />
           <view v-if="username" class="input-box__action" @tap="username = ''">
-            <wd-icon name="close-circle-filled" size="16px" color="#94a3b8" />
+            <wd-icon name="close-circle-filled" size="16px" color="var(--text-muted)" />
           </view>
         </view>
       </view>
@@ -60,13 +60,13 @@
           <wd-icon
             name="edit-outline"
             size="16px"
-            :color="focusedField === 'displayName' ? '#3b6ff5' : '#94a3b8'"
+            :color="focusedField === 'displayName' ? 'var(--brand)' : 'var(--text-muted)'"
           />
           <input
             v-model="displayName"
             class="input-box__inner"
             placeholder="默认与用户名一致"
-            placeholder-style="color: #94a3b8; font-size: 14px;"
+            placeholder-style="color: #8c8677; font-size: 14px;"
             confirm-type="next"
             @focus="focusedField = 'displayName'"
             @blur="focusedField = ''"
@@ -80,14 +80,14 @@
           <wd-icon
             name="lock-on"
             size="16px"
-            :color="focusedField === 'password' ? '#3b6ff5' : '#94a3b8'"
+            :color="focusedField === 'password' ? 'var(--brand)' : 'var(--text-muted)'"
           />
           <input
             v-model="password"
             class="input-box__inner"
             :password="!showPassword"
             :placeholder="mode === 'register' ? '请设置至少 8 位密码' : '请输入密码'"
-            placeholder-style="color: #94a3b8; font-size: 14px;"
+            placeholder-style="color: #8c8677; font-size: 14px;"
             confirm-type="done"
             @focus="focusedField = 'password'"
             @blur="focusedField = ''"
@@ -110,7 +110,7 @@
 
     <view class="ai-card demo-card">
       <view class="demo-card__top">
-        <wd-icon name="star-on" size="16px" color="#5b5ce6" />
+        <wd-icon name="star-on" size="15px" color="var(--ai-accent)" />
         <text class="demo-card__title">免注册 · 零配置即刻体验</text>
       </view>
       <text class="demo-card__desc">
@@ -205,6 +205,18 @@ async function handleDemo() {
   gap: 18px;
 }
 
+/* #ifdef H5 */
+@media (min-width: 540px) {
+  .login-shell {
+    max-width: var(--mobile-frame-width);
+    margin: 0 auto;
+    border-left: 1px solid var(--border-hair);
+    border-right: 1px solid var(--border-hair);
+    box-shadow: var(--shadow-frame);
+  }
+}
+/* #endif */
+
 .login-hero {
   display: flex;
   flex-direction: column;
@@ -295,7 +307,7 @@ async function handleDemo() {
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: var(--danger-soft);
-  border: 1px solid rgba(239, 68, 68, 0.28);
+  border: 1px solid var(--danger-border);
   color: var(--danger);
   font-size: 13px;
   line-height: 1.45;

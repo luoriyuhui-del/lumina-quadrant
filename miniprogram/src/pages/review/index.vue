@@ -1,7 +1,7 @@
 <template>
   <view class="page-shell" :class="{ 'theme-dark': ui.dark, 'theme-calm': ui.calmMode }">
     <AmbientGlow :tone="streaming ? 'ai' : 'neutral'" :calm="ui.calmMode" />
-    <TopNavBar :title="mode === 'daily' ? '每日复盘' : '每周复盘'" subtitle="AI Reflection">
+    <TopNavBar :title="mode === 'daily' ? '每日复盘' : '每周复盘'" subtitle="日周反思">
       <template #right>
         <view class="seg-mini">
           <view
@@ -34,28 +34,28 @@
         </view>
       </view>
 
-      <!-- 2×2 Bento 当日/本周统计 -->
-      <view class="stat-grid">
-        <view class="bento-card stat-mini">
-          <text class="stat-mini__label">{{ mode === 'daily' ? '当日完成' : '本周完成' }}</text>
-          <text class="stat-mini__val num">
-            {{ statsCompleted }} / {{ statsPlanned }}
+      <!-- 单行四栏编辑部数据条 -->
+      <view class="stat-strip bento-card">
+        <view class="stat-col">
+          <text class="stat-col__val editorial-title num">
+            {{ statsCompleted }}/{{ statsPlanned }}
           </text>
+          <text class="stat-col__label">{{ mode === 'daily' ? '完成' : '本周' }}</text>
         </view>
-        <view class="bento-card stat-mini">
-          <text class="stat-mini__label">计划完成率</text>
-          <text class="stat-mini__val num">{{ formatRate(statsRate) }}</text>
+        <view class="stat-col">
+          <text class="stat-col__val editorial-title num">{{ formatRate(statsRate) }}</text>
+          <text class="stat-col__label">完成率</text>
         </view>
-        <view class="bento-card stat-mini">
-          <text class="stat-mini__label">专注时长</text>
-          <text class="stat-mini__val num">{{ statsFocus }} 分钟</text>
+        <view class="stat-col">
+          <text class="stat-col__val editorial-title num">{{ statsFocus }}m</text>
+          <text class="stat-col__label">专注</text>
         </view>
-        <view class="bento-card stat-mini">
-          <text class="stat-mini__label">
-            {{ mode === 'daily' ? '当前逾期' : '已写日复盘' }}
+        <view class="stat-col">
+          <text class="stat-col__val editorial-title num">
+            {{ mode === 'daily' ? `${statsFourth}` : `${statsFourth}天` }}
           </text>
-          <text class="stat-mini__val num">
-            {{ mode === 'daily' ? `${statsFourth} 项` : `${statsFourth} 天` }}
+          <text class="stat-col__label">
+            {{ mode === 'daily' ? '当前逾期' : '已写复盘' }}
           </text>
         </view>
       </view>
@@ -745,21 +745,21 @@ const handleManualSave = throttle(() => {
 
 .seg-mini__item.is-on {
   background: var(--brand);
-  color: #ffffff;
+  color: var(--brand-ink);
 }
 
 .date-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
-  margin-bottom: 12px;
+  padding: 7px 10px;
+  margin-bottom: 10px;
 }
 
 .date-bar__btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 999px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   display: flex;
   align-items: center;
@@ -768,35 +768,39 @@ const handleManualSave = throttle(() => {
 }
 
 .date-bar__label {
+  font-family: var(--font-display);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-primary);
 }
 
-.stat-grid {
+.stat-strip {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-bottom: 14px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--border-hair);
+  overflow: hidden;
+  margin-bottom: 12px;
 }
 
-.stat-mini {
-  padding: 12px 14px;
+.stat-col {
+  background: var(--bg-card);
+  padding: 11px 6px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 3px;
 }
 
-.stat-mini__label {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  font-weight: 600;
-}
-
-.stat-mini__val {
-  font-size: 18px;
-  font-weight: 800;
+.stat-col__val {
+  font-size: 16px;
   color: var(--text-primary);
+  line-height: 1.15;
+}
+
+.stat-col__label {
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 .ai-panel {
@@ -830,10 +834,10 @@ const handleManualSave = throttle(() => {
 
 .mini-btn {
   padding: 0 12px;
-  height: 32px;
-  line-height: 32px;
-  border-radius: var(--radius-pill);
-  border: none;
+  height: 30px;
+  line-height: 30px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
   font-size: 12px;
   font-weight: 600;
   margin: 0;
@@ -842,7 +846,7 @@ const handleManualSave = throttle(() => {
 
 .mini-btn--ai {
   background: var(--ai-accent);
-  color: #ffffff;
+  color: var(--ai-ink);
 }
 
 .mini-btn--stop {
@@ -966,9 +970,9 @@ const handleManualSave = throttle(() => {
   width: 100%;
   height: 86px;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: var(--input-bg);
-  border: 1.5px solid var(--border-input);
+  border: 1px solid var(--border-input);
   font-size: 14.5px;
   line-height: 1.55;
   color: var(--text-primary);

@@ -283,12 +283,12 @@ onUnmounted(() => {
 }
 
 .vw-panel.is-cancelling {
-  border-color: rgba(239, 68, 68, 0.5);
-  background: rgba(239, 68, 68, 0.06);
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
 }
 
 .vw-panel.is-cancelling .vw-bar {
-  background: #dc2626;
+  background: var(--danger);
 }
 
 .vw-ctrl {
@@ -314,8 +314,8 @@ onUnmounted(() => {
 }
 
 .vw-badge.is-cancel {
-  background: rgba(239, 68, 68, 0.14);
-  color: #dc2626;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .vw-transcript {
@@ -333,7 +333,7 @@ onUnmounted(() => {
 }
 
 .vw-prompt--cancel {
-  color: #dc2626;
+  color: var(--danger);
   font-weight: 600;
 }
 

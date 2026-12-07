@@ -3,7 +3,7 @@
     <view class="sheet-backdrop" @tap="close" />
     <view class="sheet-panel">
       <view class="sheet-handle" />
-      <text class="picker-title">调整象限 · {{ ui.quadrantPickerTask.title }}</text>
+      <text class="picker-title editorial-title">调整象限 · {{ ui.quadrantPickerTask.title }}</text>
       <view class="picker-grid">
         <view
           v-for="q in QUADRANT_META"

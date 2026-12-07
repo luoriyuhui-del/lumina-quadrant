@@ -11,11 +11,11 @@
           <view class="sanctuary-hero">
             <view class="breath-ring" :class="{ 'is-calm': ui.calmMode }">
               <view class="breath-ring__core">
-                <text class="breath-ring__num num">2m</text>
+                <text class="breath-ring__num editorial-title num">2m</text>
                 <text class="breath-ring__sub">深呼吸 · 放松</text>
               </view>
             </view>
-            <text class="sanctuary-title">把注意力收回到眼前的 1 件事</text>
+            <text class="sanctuary-title editorial-title">把注意力收回到眼前的 1 件事</text>
             <text class="sanctuary-desc">
               先启动 2 分钟就够了——最难的从来不是做完，而是开始。
             </text>
@@ -26,15 +26,15 @@
               <text class="spotlight-eyebrow">推荐立即开启</text>
               <text class="spotlight-q">{{ nextTask.quadrant }}</text>
             </view>
-            <text class="sanctuary-task__title">{{ nextTask.title }}</text>
-            <text v-if="nextTask.firstStep" class="sanctuary-task__step">
-              ▸ {{ nextTask.firstStep }}
-            </text>
+            <text class="sanctuary-task__title editorial-title">{{ nextTask.title }}</text>
+            <view v-if="nextTask.firstStep" class="sanctuary-task__step">
+              <text>{{ nextTask.firstStep }}</text>
+            </view>
             <button
               class="pill-btn pill-btn--primary sanctuary-cta tap-scale"
               @tap="launchSecondFloorFocus(close)"
             >
-              <wd-icon name="clock" size="15px" color="#ffffff" />
+              <wd-icon name="clock" size="15px" color="var(--brand-ink)" />
               立刻开启 2 分钟闪电专注
             </button>
           </view>
@@ -44,15 +44,15 @@
               class="bento-card sanctuary-tile tap-scale"
               @tap="launchSecondFloorAi(close)"
             >
-              <wd-icon name="star-on" size="18px" color="var(--ai-accent)" />
+              <wd-icon name="star-on" size="17px" color="var(--ai-accent)" />
               <text class="sanctuary-tile__title">AI 闪念拆解</text>
-              <text class="sanctuary-tile__sub">一句话生成四象限与微步</text>
+              <text class="sanctuary-tile__sub">一句话分象限与微步</text>
             </view>
             <view
               class="bento-card sanctuary-tile tap-scale"
               @tap="launchSecondFloorReview(close)"
             >
-              <wd-icon name="edit-outline" size="18px" color="var(--brand)" />
+              <wd-icon name="edit-outline" size="17px" color="var(--brand)" />
               <text class="sanctuary-tile__title">静心复盘</text>
               <text class="sanctuary-tile__sub">回顾今日推进与收获</text>
             </view>
@@ -68,218 +68,196 @@
             :class="{ 'is-on': isRestDay }"
             @tap="toggleRestDay"
           >
+            <view class="rest-pill__dot" />
             <text>{{ isRestDay ? '休整中' : '休整' }}</text>
-          </view>
-          <view
-            class="floor-chip tap-scale"
-            @tap="openSecondFloor"
-          >
-            <wd-icon name="arrow-down" size="11px" color="var(--ai-accent)" />
-            <text>二楼</text>
-          </view>
-          <view
-            v-if="auth.user?.demo"
-            class="demo-chip tap-scale"
-            @tap="ui.profileOpen = true"
-          >
-            <text>演示</text>
           </view>
         </template>
       </TopNavBar>
 
       <view class="page-body">
-        <!-- 今日休整模式精简状态条 -->
+        <!-- 今日休整模式单行柔和条 -->
         <view v-if="isRestDay" class="rest-banner">
-          <view class="rest-banner__top">
-            <text class="rest-banner__title">🌿 今日休整中</text>
-            <view class="rest-banner__right">
-              <text
-                v-if="overdueRest.length > 0"
-                class="rest-banner__toggle"
-                @tap="showOverdueInRest = !showOverdueInRest"
-              >
-                {{ showOverdueInRest ? '收起逾期' : `暂缓 ${overdueRest.length} 项逾期` }}
-              </text>
-              <text class="rest-banner__end" @tap="toggleRestDay">结束</text>
-            </view>
-          </view>
-        </view>
-
-        <!-- 顶部双联 Bento 概览卡 -->
-        <view class="bento-pair">
-        <view class="bento-card stat-tile">
-          <text class="stat-tile__label">今日推进</text>
-          <view class="stat-tile__row">
-            <text class="stat-tile__num num">{{ doneTodayCount }}</text>
-            <text class="stat-tile__sub num">/ {{ totalTodayScope }} 项</text>
-          </view>
-          <view class="mini-track">
-            <view class="mini-fill" :style="{ width: `${todayProgressPct}%` }" />
-          </view>
-        </view>
-
-        <view class="bento-card stat-tile">
-          <text class="stat-tile__label">近 7 日专注</text>
-          <view class="stat-tile__row">
-            <text class="stat-tile__num num">{{ weekFocusMinutes }}</text>
-            <text class="stat-tile__sub">分钟</text>
-          </view>
-          <text class="stat-tile__hint">
-            {{ overdueList.length > 0 ? `${overdueList.length} 项逾期待清` : '节奏平稳无逾期' }}
-          </text>
-        </view>
-      </view>
-
-      <!-- AI 晨间减法简报 -->
-      <MorningBriefingCard
-        :date="todayKey"
-        :briefing="morningBriefing"
-        :tasks="taskStore.allTasks"
-        @updated="morningBriefing = $event"
-        @focus="openFocus"
-        @changed="load"
-      />
-
-      <!-- 下一件重点 Spotlight 卡 / 扇形叠卡抽卡模式 -->
-      <view v-if="nextTask" class="focus-stage">
-        <view v-if="candidates.length > 1" class="stage-mode-bar">
-          <text class="stage-mode-bar__label">当前聚焦推荐</text>
-          <view class="stage-mode-switch">
-            <view
-              class="stage-mode-pill"
-              :class="{ 'is-on': !deckMode }"
-              @tap="deckMode = false"
+          <text class="rest-banner__title">今日休整中 · 放缓节奏</text>
+          <view class="rest-banner__right">
+            <text
+              v-if="overdueRest.length > 0"
+              class="rest-banner__toggle"
+              @tap="showOverdueInRest = !showOverdueInRest"
             >
-              <text>单卡</text>
-            </view>
-            <view
-              class="stage-mode-pill"
-              :class="{ 'is-on': deckMode }"
-              @tap="deckMode = true"
-            >
-              <text>扇形叠卡</text>
-            </view>
+              {{ showOverdueInRest ? '收起逾期' : `暂缓 ${overdueRest.length} 项逾期` }}
+            </text>
+            <text class="rest-banner__end" @tap="toggleRestDay">结束</text>
           </view>
         </view>
 
-        <FanCardDeck
-          v-if="deckMode && candidates.length > 1"
-          :items="candidates"
-          left-label="换一件"
-          right-label="去专注"
-          left-hint="← 换一件"
-          right-hint="去专注 →"
-          :calm="ui.calmMode"
-          @swipe-right="openFocus"
-          @change="onDeckChange"
-        >
-          <template #default="{ item }">
-            <view class="fan-task-card">
-              <view class="spotlight-card__top">
-                <text class="spotlight-eyebrow">
-                  左右滑动切卡 · {{ reasonOf(item) }}
+        <!-- 极简单行进度摘要条（释放首屏空间给真正主角与任务清单） -->
+        <view class="summary-strip bento-card">
+          <view class="summary-strip__left">
+            <text class="summary-strip__label">今日推进</text>
+            <text class="summary-strip__val num">
+              {{ doneTodayCount }}<text class="summary-strip__den">/{{ totalTodayScope }}</text>
+            </text>
+            <view class="summary-strip__track">
+              <view class="summary-strip__fill" :style="{ width: `${todayProgressPct}%` }" />
+            </view>
+          </view>
+          <view class="summary-strip__divider" />
+          <view class="summary-strip__right" @tap="openSecondFloor">
+            <text class="summary-strip__focus num">7日 {{ weekFocusMinutes }}m</text>
+            <text v-if="overdueList.length > 0 && !isRestDay" class="summary-strip__warn num">
+              {{ overdueList.length }} 逾期
+            </text>
+          </view>
+        </view>
+
+        <!-- AI 晨间减法简报（纸页眉批风格） -->
+        <MorningBriefingCard
+          :date="todayKey"
+          :briefing="morningBriefing"
+          :tasks="taskStore.allTasks"
+          @updated="morningBriefing = $event"
+          @focus="openFocus"
+          @changed="load"
+        />
+
+        <!-- 唯一视觉主角：当前聚焦卡 / 扇形叠卡 -->
+        <view v-if="nextTask" class="focus-stage">
+          <FanCardDeck
+            v-if="deckMode && candidates.length > 1"
+            :items="candidates"
+            left-label="换一件"
+            right-label="去专注"
+            left-hint="← 换一件"
+            right-hint="去专注 →"
+            :calm="ui.calmMode"
+            @swipe-right="openFocus"
+            @change="onDeckChange"
+          >
+            <template #default="{ item }">
+              <view class="fan-task-card" :class="`spotlight-card--${item.quadrant}`">
+                <view class="spotlight-card__top">
+                  <view class="spotlight-meta">
+                    <text class="spotlight-q" :class="`spotlight-q--${item.quadrant}`">
+                      {{ item.quadrant }}
+                    </text>
+                    <text class="spotlight-eyebrow">左右划卡 · {{ reasonOf(item) }}</text>
+                  </view>
+                  <text class="mode-link tap-scale" @tap.stop="deckMode = false">切回单卡</text>
+                </view>
+                <text class="spotlight-title editorial-title">{{ item.title }}</text>
+                <view v-if="item.firstStep" class="spotlight-step">
+                  <text>{{ item.firstStep }}</text>
+                </view>
+                <view class="spotlight-actions">
+                  <button
+                    class="pill-btn pill-btn--primary spotlight-go tap-scale"
+                    @tap.stop="openFocus(item)"
+                  >
+                    <wd-icon name="clock" size="14px" color="var(--brand-ink)" />
+                    先做 2 分钟
+                  </button>
+                </view>
+              </view>
+            </template>
+          </FanCardDeck>
+
+          <view
+            v-else
+            class="spotlight-card bento-card"
+            :class="`spotlight-card--${nextTask.quadrant}`"
+          >
+            <view class="spotlight-card__top">
+              <view class="spotlight-meta">
+                <text class="spotlight-q" :class="`spotlight-q--${nextTask.quadrant}`">
+                  {{ nextTask.quadrant }}
                 </text>
-                <text class="spotlight-q">{{ item.quadrant }}</text>
+                <text class="spotlight-eyebrow">先做这一件 · {{ nextReason }}</text>
               </view>
-              <text class="spotlight-title">{{ item.title }}</text>
-              <view v-if="item.firstStep" class="spotlight-step">
-                <text>▸ {{ item.firstStep }}</text>
-              </view>
-              <view class="spotlight-actions">
-                <button
-                  class="pill-btn pill-btn--primary spotlight-go tap-scale"
-                  @tap.stop="openFocus(item)"
-                >
-                  <wd-icon name="clock" size="15px" color="#ffffff" />
-                  先做 2 分钟
-                </button>
-              </view>
+              <text
+                v-if="candidates.length > 1"
+                class="mode-link tap-scale"
+                @tap="deckMode = true"
+              >
+                叠卡
+              </text>
             </view>
-          </template>
-        </FanCardDeck>
-
-        <view v-else class="spotlight-card">
-          <view class="spotlight-card__top">
-            <text class="spotlight-eyebrow">先做这一件 · {{ nextReason }}</text>
-            <text class="spotlight-q">{{ nextTask.quadrant }}</text>
-          </view>
-          <text class="spotlight-title">{{ nextTask.title }}</text>
-          <view v-if="nextTask.firstStep" class="spotlight-step">
-            <text>▸ {{ nextTask.firstStep }}</text>
-          </view>
-          <view class="spotlight-actions">
-            <button
-              class="pill-btn pill-btn--primary spotlight-go tap-scale"
-              @tap="openFocus(nextTask)"
-            >
-              <wd-icon name="clock" size="15px" color="#ffffff" />
-              先做 2 分钟
-            </button>
-            <button
-              v-if="candidates.length > 1"
-              class="pill-btn pill-btn--soft tap-scale"
-              @tap="swapNext"
-            >
-              换一件
-            </button>
+            <text class="spotlight-title editorial-title">{{ nextTask.title }}</text>
+            <view v-if="nextTask.firstStep" class="spotlight-step">
+              <text>{{ nextTask.firstStep }}</text>
+            </view>
+            <view class="spotlight-actions">
+              <button
+                class="pill-btn pill-btn--primary spotlight-go tap-scale"
+                @tap="openFocus(nextTask)"
+              >
+                <wd-icon name="clock" size="14px" color="var(--brand-ink)" />
+                先做 2 分钟
+              </button>
+              <button
+                v-if="candidates.length > 1"
+                class="pill-btn pill-btn--soft spotlight-swap tap-scale"
+                @tap="swapNext"
+              >
+                换一件
+              </button>
+            </view>
           </view>
         </view>
-      </view>
 
-      <view v-else class="bento-card empty-box">
-        <text>今天没有待办了。点击底部「+」速记或用 AI 拆解一条新任务吧。</text>
-      </view>
-
-      <!-- 逾期分组（休整模式下默认柔和隐藏，点击可展开） -->
-      <view v-if="overdueRest.length > 0 && (!isRestDay || showOverdueInRest)">
-        <view class="section-header">
-          <text class="section-title section-title--danger">逾期未完成</text>
-          <text class="section-count">{{ overdueRest.length }} 项</text>
+        <view v-else class="bento-card empty-box">
+          <text>今天没有待办了。点击底部「+」速记或语音拆解一条新任务吧。</text>
         </view>
-        <TaskCard
-          v-for="task in overdueRest"
-          :key="task.id"
-          :task="task"
-          @changed="load"
-          @focus="openFocus"
-          @unstuck="ui.openStuckCoach"
-          @move="ui.openQuadrantPicker"
-        />
-      </view>
 
-      <!-- 今日分组 -->
-      <view v-if="todayRest.length > 0">
-        <view class="section-header">
-          <text class="section-title">今天安排</text>
-          <text class="section-count">{{ todayRest.length }} 项</text>
+        <!-- 逾期分组（休整模式下默认柔和隐藏，点击可展开） -->
+        <view v-if="overdueRest.length > 0 && (!isRestDay || showOverdueInRest)">
+          <view class="section-header">
+            <text class="section-title section-title--danger">逾期未完成</text>
+            <text class="section-count">{{ overdueRest.length }} 项</text>
+          </view>
+          <TaskCard
+            v-for="task in overdueRest"
+            :key="task.id"
+            :task="task"
+            @changed="load"
+            @focus="openFocus"
+            @unstuck="ui.openStuckCoach"
+            @move="ui.openQuadrantPicker"
+          />
         </view>
-        <TaskCard
-          v-for="task in todayRest"
-          :key="task.id"
-          :task="task"
-          @changed="load"
-          @focus="openFocus"
-          @unstuck="ui.openStuckCoach"
-          @move="ui.openQuadrantPicker"
-        />
-      </view>
 
-      <!-- 今日已完成 -->
-      <view v-if="doneList.length > 0">
-        <view class="section-header">
-          <text class="section-title">今日已完成</text>
-          <text class="section-count">{{ doneList.length }} 项</text>
+        <!-- 今日分组 -->
+        <view v-if="todayRest.length > 0">
+          <view class="section-header">
+            <text class="section-title">今天安排</text>
+            <text class="section-count">{{ todayRest.length }} 项</text>
+          </view>
+          <TaskCard
+            v-for="task in todayRest"
+            :key="task.id"
+            :task="task"
+            @changed="load"
+            @focus="openFocus"
+            @unstuck="ui.openStuckCoach"
+            @move="ui.openQuadrantPicker"
+          />
         </view>
-        <TaskCard
-          v-for="task in doneList"
-          :key="task.id"
-          :task="task"
-          @changed="load"
-          @focus="openFocus"
-          @unstuck="ui.openStuckCoach"
-          @move="ui.openQuadrantPicker"
-        />
-      </view>
+
+        <!-- 今日已完成 -->
+        <view v-if="doneList.length > 0">
+          <view class="section-header">
+            <text class="section-title">今日已完成</text>
+            <text class="section-count">{{ doneList.length }} 项</text>
+          </view>
+          <TaskCard
+            v-for="task in doneList"
+            :key="task.id"
+            :task="task"
+            @changed="load"
+            @focus="openFocus"
+            @unstuck="ui.openStuckCoach"
+            @move="ui.openQuadrantPicker"
+          />
+        </view>
       </view>
     </SecondFloorContainer>
 
@@ -417,7 +395,7 @@ const nextTask = computed<Task | null>(
 
 function reasonOf(task: Task): string {
   if (overdueList.value.some((t) => t.id === task.id)) return '已逾期'
-  if (todayList.value.some((t) => t.id === task.id)) return '今天计划'
+  if (todayList.value.some((t) => t.id === task.id)) return '今日计划'
   return '优先推进'
 }
 
@@ -486,200 +464,272 @@ function openFocus(task: Task) {
 </script>
 
 <style scoped lang="scss">
-.demo-chip {
-  padding: 5px 10px;
+.rest-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
   border-radius: var(--radius-pill);
-  background: var(--ai-surface);
-  border: 1px solid var(--ai-border);
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--ai-accent);
-}
-
-.bento-pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.stat-tile {
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.stat-tile__label {
+  background: var(--bg-card);
+  border: 1px solid var(--border-hair);
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-muted);
-}
-
-.stat-tile__row {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-}
-
-.stat-tile__num {
-  font-size: 26px;
-  font-weight: 800;
-  color: var(--text-primary);
-  line-height: 1.1;
-}
-
-.stat-tile__sub {
-  font-size: 12.5px;
   color: var(--text-secondary);
+  cursor: pointer;
 }
 
-.stat-tile__hint {
-  font-size: 11.5px;
+.rest-pill__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--text-muted);
+}
+
+.rest-pill.is-on {
+  background: var(--success-soft);
+  border-color: var(--success-border);
+  color: var(--success);
+}
+
+.rest-pill.is-on .rest-pill__dot {
+  background: var(--success);
+}
+
+.rest-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 13px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-md);
+  background: var(--success-soft);
+  border: 1px solid var(--success-border);
+}
+
+.rest-banner__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--success);
+}
+
+.rest-banner__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.rest-banner__toggle,
+.rest-banner__end {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--success);
+  cursor: pointer;
+}
+
+/* 单行精致进度摘要条 */
+.summary-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+}
+
+.summary-strip__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.summary-strip__label {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.summary-strip__val {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.summary-strip__den {
+  font-size: 12px;
+  font-weight: 500;
   color: var(--text-muted);
 }
 
-.mini-track {
-  height: 6px;
+.summary-strip__track {
+  flex: 1;
+  min-width: 44px;
+  max-width: 88px;
+  height: 4px;
   border-radius: 999px;
   background: var(--bg-subtle);
   overflow: hidden;
-  margin-top: 2px;
 }
 
-.mini-fill {
+.summary-strip__fill {
   height: 100%;
   border-radius: 999px;
   background: var(--brand);
+  transition: width 260ms ease;
 }
 
-.spotlight-card {
-  padding: 18px;
-  border-radius: 20px;
-  background: linear-gradient(145deg, var(--bg-card) 0%, var(--brand-soft) 100%);
-  border: 1.5px solid rgba(59, 111, 245, 0.22);
-  box-shadow: var(--shadow-card);
+.summary-strip__divider {
+  width: 1px;
+  height: 14px;
+  background: var(--border-hair);
+  flex-shrink: 0;
+}
+
+.summary-strip__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.summary-strip__focus {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.summary-strip__warn {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--danger);
+}
+
+/* 焦点主卡（整页唯一主角） */
+.focus-stage {
+  margin-bottom: 4px;
+}
+
+.spotlight-card,
+.fan-task-card {
+  position: relative;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-top-width: 2.5px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.spotlight-card--Q1 {
+  border-top-color: var(--q1);
+}
+.spotlight-card--Q2 {
+  border-top-color: var(--q2);
+}
+.spotlight-card--Q3 {
+  border-top-color: var(--q3);
+}
+.spotlight-card--Q4 {
+  border-top-color: var(--q4);
 }
 
 .spotlight-card__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+}
+
+.spotlight-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.spotlight-q {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.spotlight-q--Q1 {
+  background: var(--q1-bg);
+  color: var(--q1);
+}
+.spotlight-q--Q2 {
+  background: var(--q2-bg);
+  color: var(--q2);
+}
+.spotlight-q--Q3 {
+  background: var(--q3-bg);
+  color: var(--q3);
+}
+.spotlight-q--Q4 {
+  background: var(--q4-bg);
+  color: var(--q4);
 }
 
 .spotlight-eyebrow {
   font-size: 12px;
-  font-weight: 700;
-  color: var(--brand);
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
-.spotlight-q {
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--bg-card);
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--text-primary);
+.mode-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--brand);
+  padding: 2px 6px;
+  flex-shrink: 0;
+  cursor: pointer;
 }
 
 .spotlight-title {
   font-size: 18px;
-  font-weight: 700;
   color: var(--text-primary);
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
 .spotlight-step {
-  padding: 8px 11px;
-  border-radius: var(--radius-md);
-  background: var(--bg-card);
+  padding-left: 10px;
+  border-left: 2px solid var(--brand-border);
   font-size: 13px;
   color: var(--text-secondary);
+  line-height: 1.45;
 }
 
 .spotlight-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 4px;
+  gap: 8px;
+  margin-top: 2px;
 }
 
 .spotlight-go {
   flex: 1;
+  min-height: 42px;
+}
+
+.spotlight-swap {
+  min-height: 42px;
+  padding: 0 14px;
 }
 
 .section-title--danger {
   color: var(--danger);
 }
 
-.floor-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 5px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-card);
-  border: 1px solid var(--ai-border);
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--ai-accent);
-  cursor: pointer;
-}
-
-.focus-stage {
-  margin-bottom: 4px;
-}
-
-.stage-mode-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-  padding: 0 2px;
-}
-
-.stage-mode-bar__label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.stage-mode-switch {
-  display: inline-flex;
-  padding: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-hair);
-}
-
-.stage-mode-pill {
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: background 180ms ease, color 180ms ease;
-}
-
-.stage-mode-pill.is-on {
-  background: var(--bg-card);
-  color: var(--brand);
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
-}
-
-.fan-task-card {
-  padding: 18px;
-  background: linear-gradient(145deg, var(--bg-card) 0%, var(--brand-soft) 100%);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-/* 二楼静室内容样式 */
+/* 二楼静室 */
 .sanctuary-body {
   display: flex;
   flex-direction: column;
@@ -697,16 +747,16 @@ function openFocus(task: Task) {
 }
 
 .breath-ring {
-  width: 118px;
-  height: 118px;
+  width: 116px;
+  height: 116px;
   border-radius: 999px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: radial-gradient(
     circle,
-    rgba(99, 102, 241, 0.16) 0%,
-    rgba(59, 111, 245, 0.06) 62%,
+    var(--ai-surface) 0%,
+    rgba(124, 86, 40, 0.04) 62%,
     transparent 74%
   );
   animation: sf-breathe 6s ease-in-out infinite;
@@ -729,22 +779,21 @@ function openFocus(task: Task) {
 }
 
 .breath-ring__core {
-  width: 90px;
-  height: 90px;
+  width: 88px;
+  height: 88px;
   border-radius: 999px;
   background: var(--bg-card);
   border: 1px solid var(--ai-border);
-  box-shadow: 0 8px 24px rgba(79, 70, 229, 0.14);
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
 }
 
 .breath-ring__num {
   font-size: 20px;
-  font-weight: 800;
   color: var(--ai-accent);
   line-height: 1;
 }
@@ -757,7 +806,6 @@ function openFocus(task: Task) {
 
 .sanctuary-title {
   font-size: 19px;
-  font-weight: 800;
   color: var(--text-primary);
 }
 
@@ -771,7 +819,7 @@ function openFocus(task: Task) {
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .sanctuary-task__top {
@@ -781,22 +829,20 @@ function openFocus(task: Task) {
 }
 
 .sanctuary-task__title {
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 16.5px;
   color: var(--text-primary);
 }
 
 .sanctuary-task__step {
+  padding-left: 10px;
+  border-left: 2px solid var(--border-strong);
   font-size: 12.5px;
   color: var(--text-secondary);
-  padding: 6px 10px;
-  border-radius: var(--radius-md);
-  background: var(--bg-subtle);
 }
 
 .sanctuary-cta {
   width: 100%;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .sanctuary-quick-grid {
@@ -809,12 +855,12 @@ function openFocus(task: Task) {
   padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
 }
 
 .sanctuary-tile__title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--text-primary);
 }
@@ -822,72 +868,5 @@ function openFocus(task: Task) {
 .sanctuary-tile__sub {
   font-size: 11.5px;
   color: var(--text-muted);
-}
-
-.rest-pill {
-  padding: 5px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-card);
-  border: 1px solid var(--border-hair);
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.rest-pill.is-on {
-  background: var(--success-soft);
-  border-color: rgba(16, 185, 129, 0.35);
-  color: var(--success);
-}
-
-.rest-banner {
-  margin-bottom: 12px;
-  padding: 13px 15px;
-  border-radius: var(--radius-card);
-  background: var(--success-soft);
-  border: 1px solid rgba(16, 185, 129, 0.28);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.rest-banner__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.rest-banner__right {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.rest-banner__title {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--success);
-}
-
-.rest-banner__end {
-  font-size: 12px;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.rest-banner__desc {
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-.rest-banner__toggle {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--success);
-  margin-top: 2px;
-  cursor: pointer;
 }
 </style>

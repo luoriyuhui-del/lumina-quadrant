@@ -4,7 +4,7 @@
       :tone="selectedQuadrant === 'ALL' ? 'neutral' : selectedQuadrant"
       :calm="ui.calmMode"
     />
-    <TopNavBar title="四象限矩阵" subtitle="Eisenhower Bento">
+    <TopNavBar title="四象限矩阵" subtitle="轻重缓急总览">
       <template #right>
         <view
           class="scope-pill tap-scale"
@@ -17,33 +17,36 @@
     </TopNavBar>
 
     <view class="page-body">
-      <!-- 顶部 2×2 Bento 迷你矩阵卡 -->
-      <view class="bento-matrix">
+      <!-- 紧凑纸页十字细线 2×2 象限切换板 -->
+      <view class="matrix-board bento-card">
         <view
           v-for="q in QUADRANT_META"
           :key="q.id"
-          class="matrix-tile tap-scale"
+          class="matrix-cell tap-scale"
           :class="[
-            `matrix-tile--${q.id}`,
+            `matrix-cell--${q.id}`,
             { 'is-active': selectedQuadrant === q.id },
           ]"
           @tap="toggleQuadrant(q.id)"
         >
-          <view class="matrix-tile__top">
-            <text class="matrix-tile__code">{{ q.id }}</text>
-            <text class="matrix-tile__short">{{ q.short }}</text>
+          <view class="matrix-cell__top">
+            <view class="matrix-cell__id">
+              <view class="matrix-cell__dot" />
+              <text class="matrix-cell__code">{{ q.id }}</text>
+              <text class="matrix-cell__short">{{ q.short }}</text>
+            </view>
+            <text class="matrix-cell__num editorial-title num">{{ countByQuadrant(q.id) }}</text>
           </view>
-          <text class="matrix-tile__num num">{{ countByQuadrant(q.id) }}</text>
-          <text class="matrix-tile__title">{{ q.title }}</text>
+          <text class="matrix-cell__title">{{ q.title }}</text>
         </view>
       </view>
 
-      <!-- 状态筛选胶囊 -->
-      <view class="filter-row">
+      <!-- 编辑部细下划线状态筛选条 -->
+      <view class="filter-tabs">
         <view
           v-for="tab in statusTabs"
           :key="tab.key"
-          class="filter-chip tap-scale"
+          class="filter-tab tap-scale"
           :class="{ 'is-on': statusFilter === tab.key }"
           @tap="statusFilter = tab.key"
         >
@@ -51,14 +54,14 @@
         </view>
       </view>
 
-      <!-- 下方全宽沉浸任务流 -->
+      <!-- 下方全宽轻盈任务流 -->
       <view class="section-header">
         <text class="section-title">{{ currentListTitle }}</text>
-        <text class="section-count">{{ filteredTasks.length }} 项 · 左滑快捷操作</text>
+        <text class="section-count">{{ filteredTasks.length }} 项 · 左滑操作</text>
       </view>
 
       <view v-if="filteredTasks.length === 0" class="bento-card empty-box">
-        <text>当前象限很清爽，点击底部「+」可速记或用 AI 拆解新任务。</text>
+        <text>当前象限很清爽，点击底部「+」可速记或语音拆解新任务。</text>
       </view>
 
       <TaskCard
@@ -160,7 +163,7 @@ function openFocus(task: Task) {
 
 <style scoped lang="scss">
 .scope-pill {
-  padding: 6px 11px;
+  padding: 5px 11px;
   border-radius: var(--radius-pill);
   background: var(--bg-card);
   border: 1px solid var(--border-hair);
@@ -172,106 +175,128 @@ function openFocus(task: Task) {
 
 .scope-pill.is-on {
   background: var(--brand-soft);
-  border-color: var(--brand);
+  border-color: var(--brand-border);
   color: var(--brand);
 }
 
-.bento-matrix {
+/* 十字细线纸页四宫格 */
+.matrix-board {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 1px;
+  background: var(--border-hair);
+  overflow: hidden;
 }
 
-.matrix-tile {
-  padding: 13px 14px;
-  border-radius: var(--radius-card);
-  border: 1.5px solid transparent;
-  box-shadow: var(--shadow-card);
+.matrix-cell {
+  background: var(--bg-card);
+  padding: 12px 13px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 5px;
   cursor: pointer;
-  transition: transform 140ms ease, border-color 140ms ease;
+  transition: background-color 160ms ease;
 }
 
-.matrix-tile--Q1 {
-  background: var(--q1-bg);
-  .matrix-tile__code,
-  .matrix-tile__num { color: var(--q1); }
-  &.is-active { border-color: var(--q1); }
-}
-
-.matrix-tile--Q2 {
-  background: var(--q2-bg);
-  .matrix-tile__code,
-  .matrix-tile__num { color: var(--q2); }
-  &.is-active { border-color: var(--q2); }
-}
-
-.matrix-tile--Q3 {
-  background: var(--q3-bg);
-  .matrix-tile__code,
-  .matrix-tile__num { color: var(--q3); }
-  &.is-active { border-color: var(--q3); }
-}
-
-.matrix-tile--Q4 {
-  background: var(--q4-bg);
-  .matrix-tile__code,
-  .matrix-tile__num { color: var(--q4); }
-  &.is-active { border-color: var(--q4); }
-}
-
-.matrix-tile__top {
+.matrix-cell__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
 }
 
-.matrix-tile__code {
+.matrix-cell__id {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.matrix-cell__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.matrix-cell__code {
   font-size: 12px;
   font-weight: 800;
 }
 
-.matrix-tile__short {
+.matrix-cell__short {
   font-size: 11px;
-  color: var(--text-secondary);
-  font-weight: 500;
+  color: var(--text-muted);
 }
 
-.matrix-tile__num {
-  font-size: 28px;
-  font-weight: 800;
-  line-height: 1.15;
-  margin-top: 2px;
+.matrix-cell__num {
+  font-size: 22px;
+  line-height: 1;
 }
 
-.matrix-tile__title {
+.matrix-cell__title {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-primary);
 }
 
-.filter-row {
-  display: flex;
-  gap: 8px;
-  margin-top: 14px;
+.matrix-cell--Q1 {
+  .matrix-cell__dot { background: var(--q1); }
+  .matrix-cell__code,
+  .matrix-cell__num { color: var(--q1); }
+  &.is-active { background: var(--q1-bg); }
 }
 
-.filter-chip {
-  padding: 6px 13px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-card);
-  border: 1px solid var(--border-hair);
-  font-size: 12.5px;
+.matrix-cell--Q2 {
+  .matrix-cell__dot { background: var(--q2); }
+  .matrix-cell__code,
+  .matrix-cell__num { color: var(--q2); }
+  &.is-active { background: var(--q2-bg); }
+}
+
+.matrix-cell--Q3 {
+  .matrix-cell__dot { background: var(--q3); }
+  .matrix-cell__code,
+  .matrix-cell__num { color: var(--q3); }
+  &.is-active { background: var(--q3-bg); }
+}
+
+.matrix-cell--Q4 {
+  .matrix-cell__dot { background: var(--q4); }
+  .matrix-cell__code,
+  .matrix-cell__num { color: var(--q4); }
+  &.is-active { background: var(--q4-bg); }
+}
+
+/* 细下划线筛选栏 */
+.filter-tabs {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: 14px;
+  border-bottom: 1px solid var(--border-hair);
+  padding: 0 2px;
+}
+
+.filter-tab {
+  position: relative;
+  padding: 7px 2px 9px;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   cursor: pointer;
 }
 
-.filter-chip.is-on {
-  background: var(--text-primary);
-  color: var(--bg-card);
-  border-color: var(--text-primary);
+.filter-tab.is-on {
+  color: var(--text-primary);
+}
+
+.filter-tab.is-on::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--brand);
 }
 </style>

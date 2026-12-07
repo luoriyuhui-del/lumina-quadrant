@@ -11,7 +11,7 @@
   >
     <view class="mp-dial__arc" :style="arcStyle">
       <view class="mp-dial__inner">
-        <text class="mp-dial__num num">{{ modelValue }}</text>
+        <text class="mp-dial__num editorial-title num">{{ modelValue }}</text>
         <text class="mp-dial__unit">分钟 · 旋转调时</text>
       </view>
     </view>
@@ -199,7 +199,6 @@ onUnmounted(() => {
 
 .mp-dial__num {
   font-size: 46px;
-  font-weight: 800;
   color: var(--text-primary);
   line-height: 1;
 }

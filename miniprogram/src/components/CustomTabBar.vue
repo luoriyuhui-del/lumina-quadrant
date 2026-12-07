@@ -10,10 +10,11 @@
       >
         <wd-icon
           :name="item.icon"
-          size="20px"
+          size="19px"
           :color="current === item.key ? 'var(--brand)' : 'var(--text-muted)'"
         />
         <text class="tabbar__label">{{ item.label }}</text>
+        <view v-if="current === item.key" class="tabbar__dot" />
       </view>
 
       <view class="tabbar__center">
@@ -23,7 +24,7 @@
           aria-label="快速记事与 AI 闪念拆解"
           @tap="ui.openCapture(defaultQuadrant)"
         >
-          <wd-icon name="add" size="24px" color="#ffffff" />
+          <wd-icon name="add" size="21px" color="var(--brand-ink)" />
         </view>
       </view>
 
@@ -36,10 +37,11 @@
       >
         <wd-icon
           :name="item.icon"
-          size="20px"
+          size="19px"
           :color="current === item.key ? 'var(--brand)' : 'var(--text-muted)'"
         />
         <text class="tabbar__label">{{ item.label }}</text>
+        <view v-if="current === item.key" class="tabbar__dot" />
       </view>
     </view>
   </view>
@@ -93,25 +95,29 @@ function go(path: string, key: string) {
 .tabbar {
   pointer-events: auto;
   width: 100%;
-  max-width: 460px;
+  max-width: 412px;
   height: var(--tabbar-height);
-  border-radius: 22px;
-  background: var(--bg-card);
+  border-radius: 18px;
+  background: var(--bg-card-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--border-hair);
   box-shadow: var(--shadow-float);
   display: grid;
-  grid-template-columns: 1fr 1fr 72px 1fr 1fr;
+  grid-template-columns: 1fr 1fr 60px 1fr 1fr;
   align-items: center;
   padding: 0 6px;
 }
 
 .tabbar__item {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-height: 46px;
+  gap: 2px;
+  min-height: 48px;
+  padding-bottom: 6px;
   cursor: pointer;
 }
 
@@ -119,11 +125,21 @@ function go(path: string, key: string) {
   font-size: 11px;
   font-weight: 500;
   color: var(--text-muted);
+  line-height: 1.2;
 }
 
 .tabbar__item.is-active .tabbar__label {
   color: var(--brand);
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.tabbar__dot {
+  position: absolute;
+  bottom: 2px;
+  width: 14px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--brand);
 }
 
 .tabbar__center {
@@ -133,11 +149,10 @@ function go(path: string, key: string) {
 }
 
 .fab-plus {
-  width: 52px;
-  height: 52px;
-  margin-top: -22px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, var(--brand) 0%, var(--ai-accent) 100%);
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--brand);
   box-shadow: var(--shadow-brand);
   display: flex;
   align-items: center;

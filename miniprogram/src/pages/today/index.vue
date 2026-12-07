@@ -1,48 +1,88 @@
 <template>
   <view class="page-shell" :class="{ 'theme-dark': ui.dark, 'theme-calm': ui.calmMode }">
-    <TopNavBar title="今日聚焦" :subtitle="todayLabel">
-      <template #right>
-        <view
-          v-if="auth.user?.demo"
-          class="demo-chip tap-scale"
-          @tap="ui.profileOpen = true"
-        >
-          <text>演示</text>
+    <SecondFloorContainer
+      ref="secondFloorRef"
+      :calm="ui.calmMode"
+      :scroll-top="pageScrollTop"
+      @refresh="load"
+    >
+      <template #second-floor="{ close }">
+        <view class="sanctuary-body">
+          <view class="sanctuary-hero">
+            <view class="breath-ring" :class="{ 'is-calm': ui.calmMode }">
+              <view class="breath-ring__core">
+                <text class="breath-ring__num num">2m</text>
+                <text class="breath-ring__sub">深呼吸 · 放松</text>
+              </view>
+            </view>
+            <text class="sanctuary-title">把注意力收回到眼前的 1 件事</text>
+            <text class="sanctuary-desc">
+              先启动 2 分钟就够了——最难的从来不是做完，而是开始。
+            </text>
+          </view>
+
+          <view v-if="nextTask" class="bento-card sanctuary-task">
+            <view class="sanctuary-task__top">
+              <text class="spotlight-eyebrow">推荐立即开启</text>
+              <text class="spotlight-q">{{ nextTask.quadrant }}</text>
+            </view>
+            <text class="sanctuary-task__title">{{ nextTask.title }}</text>
+            <text v-if="nextTask.firstStep" class="sanctuary-task__step">
+              ▸ {{ nextTask.firstStep }}
+            </text>
+            <button
+              class="pill-btn pill-btn--primary sanctuary-cta tap-scale"
+              @tap="launchSecondFloorFocus(close)"
+            >
+              <wd-icon name="clock" size="15px" color="#ffffff" />
+              立刻开启 2 分钟闪电专注
+            </button>
+          </view>
+
+          <view class="sanctuary-quick-grid">
+            <view
+              class="bento-card sanctuary-tile tap-scale"
+              @tap="launchSecondFloorAi(close)"
+            >
+              <wd-icon name="star-on" size="18px" color="var(--ai-accent)" />
+              <text class="sanctuary-tile__title">AI 闪念拆解</text>
+              <text class="sanctuary-tile__sub">一句话生成四象限与微步</text>
+            </view>
+            <view
+              class="bento-card sanctuary-tile tap-scale"
+              @tap="launchSecondFloorReview(close)"
+            >
+              <wd-icon name="edit-outline" size="18px" color="var(--brand)" />
+              <text class="sanctuary-tile__title">静心复盘</text>
+              <text class="sanctuary-tile__sub">回顾今日推进与收获</text>
+            </view>
+          </view>
         </view>
       </template>
-    </TopNavBar>
 
-    <view class="page-body">
-      <!-- 顶部横向快捷情景条（单行纤细 Bento 胶囊） -->
-      <HorizontalStrip>
-        <view class="quick-pill tap-scale" @tap="ui.openCapture('Q1')">
-          <view class="quick-pill__dot quick-pill__dot--q1" />
-          <text class="quick-pill__text">Q1 急办</text>
-        </view>
-        <view class="quick-pill tap-scale" @tap="ui.openCapture('Q2')">
-          <view class="quick-pill__dot quick-pill__dot--q2" />
-          <text class="quick-pill__text">Q2 重要</text>
-        </view>
-        <view class="quick-pill quick-pill--ai tap-scale" @tap="ui.openCapture('Q2')">
-          <wd-icon name="star-on" size="12px" color="var(--ai-accent)" />
-          <text class="quick-pill__text">AI 拆解</text>
-        </view>
-        <view
-          v-if="nextTask"
-          class="quick-pill tap-scale"
-          @tap="openFocus(nextTask)"
-        >
-          <wd-icon name="clock" size="12px" color="var(--brand)" />
-          <text class="quick-pill__text">旋钮专注</text>
-        </view>
-        <view class="quick-pill tap-scale" @tap="goReview">
-          <wd-icon name="edit-outline" size="12px" color="var(--text-secondary)" />
-          <text class="quick-pill__text">写复盘</text>
-        </view>
-      </HorizontalStrip>
+      <AmbientGlow :tone="ambientTone" :calm="ui.calmMode" />
+      <TopNavBar title="今日聚焦" :subtitle="todayLabel">
+        <template #right>
+          <view
+            class="floor-chip tap-scale"
+            @tap="openSecondFloor"
+          >
+            <wd-icon name="arrow-down" size="11px" color="var(--ai-accent)" />
+            <text>二楼</text>
+          </view>
+          <view
+            v-if="auth.user?.demo"
+            class="demo-chip tap-scale"
+            @tap="ui.profileOpen = true"
+          >
+            <text>演示</text>
+          </view>
+        </template>
+      </TopNavBar>
 
-      <!-- 顶部双联 Bento 概览卡 -->
-      <view class="bento-pair">
+      <view class="page-body">
+        <!-- 顶部双联 Bento 概览卡 -->
+        <view class="bento-pair">
         <view class="bento-card stat-tile">
           <text class="stat-tile__label">今日推进</text>
           <view class="stat-tile__row">
@@ -66,31 +106,89 @@
         </view>
       </view>
 
-      <!-- 下一件重点 Spotlight 卡 -->
-      <view v-if="nextTask" class="spotlight-card">
-        <view class="spotlight-card__top">
-          <text class="spotlight-eyebrow">先做这一件 · {{ nextReason }}</text>
-          <text class="spotlight-q">{{ nextTask.quadrant }}</text>
+      <!-- 下一件重点 Spotlight 卡 / 扇形叠卡抽卡模式 -->
+      <view v-if="nextTask" class="focus-stage">
+        <view v-if="candidates.length > 1" class="stage-mode-bar">
+          <text class="stage-mode-bar__label">当前聚焦推荐</text>
+          <view class="stage-mode-switch">
+            <view
+              class="stage-mode-pill"
+              :class="{ 'is-on': !deckMode }"
+              @tap="deckMode = false"
+            >
+              <text>单卡</text>
+            </view>
+            <view
+              class="stage-mode-pill"
+              :class="{ 'is-on': deckMode }"
+              @tap="deckMode = true"
+            >
+              <text>扇形叠卡</text>
+            </view>
+          </view>
         </view>
-        <text class="spotlight-title">{{ nextTask.title }}</text>
-        <view v-if="nextTask.firstStep" class="spotlight-step">
-          <text>▸ {{ nextTask.firstStep }}</text>
-        </view>
-        <view class="spotlight-actions">
-          <button
-            class="pill-btn pill-btn--primary spotlight-go tap-scale"
-            @tap="openFocus(nextTask)"
-          >
-            <wd-icon name="clock" size="15px" color="#ffffff" />
-            先做 2 分钟
-          </button>
-          <button
-            v-if="candidates.length > 1"
-            class="pill-btn pill-btn--soft tap-scale"
-            @tap="swapNext"
-          >
-            换一件
-          </button>
+
+        <FanCardDeck
+          v-if="deckMode && candidates.length > 1"
+          :items="candidates"
+          left-label="换一件"
+          right-label="去专注"
+          left-hint="← 换一件"
+          right-hint="去专注 →"
+          :calm="ui.calmMode"
+          @swipe-right="openFocus"
+          @change="onDeckChange"
+        >
+          <template #default="{ item }">
+            <view class="fan-task-card">
+              <view class="spotlight-card__top">
+                <text class="spotlight-eyebrow">
+                  左右滑动切卡 · {{ reasonOf(item) }}
+                </text>
+                <text class="spotlight-q">{{ item.quadrant }}</text>
+              </view>
+              <text class="spotlight-title">{{ item.title }}</text>
+              <view v-if="item.firstStep" class="spotlight-step">
+                <text>▸ {{ item.firstStep }}</text>
+              </view>
+              <view class="spotlight-actions">
+                <button
+                  class="pill-btn pill-btn--primary spotlight-go tap-scale"
+                  @tap.stop="openFocus(item)"
+                >
+                  <wd-icon name="clock" size="15px" color="#ffffff" />
+                  先做 2 分钟
+                </button>
+              </view>
+            </view>
+          </template>
+        </FanCardDeck>
+
+        <view v-else class="spotlight-card">
+          <view class="spotlight-card__top">
+            <text class="spotlight-eyebrow">先做这一件 · {{ nextReason }}</text>
+            <text class="spotlight-q">{{ nextTask.quadrant }}</text>
+          </view>
+          <text class="spotlight-title">{{ nextTask.title }}</text>
+          <view v-if="nextTask.firstStep" class="spotlight-step">
+            <text>▸ {{ nextTask.firstStep }}</text>
+          </view>
+          <view class="spotlight-actions">
+            <button
+              class="pill-btn pill-btn--primary spotlight-go tap-scale"
+              @tap="openFocus(nextTask)"
+            >
+              <wd-icon name="clock" size="15px" color="#ffffff" />
+              先做 2 分钟
+            </button>
+            <button
+              v-if="candidates.length > 1"
+              class="pill-btn pill-btn--soft tap-scale"
+              @tap="swapNext"
+            >
+              换一件
+            </button>
+          </view>
         </view>
       </view>
 
@@ -148,7 +246,8 @@
           @move="ui.openQuadrantPicker"
         />
       </view>
-    </view>
+      </view>
+    </SecondFloorContainer>
 
     <CustomTabBar current="today" />
     <AppOverlays @changed="load" />
@@ -157,16 +256,18 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onPageScroll, onShow } from '@dcloudio/uni-app'
 import { luminaApi } from '@/api/lumina'
 import type { Task } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useTaskStore } from '@/stores/tasks'
 import { useUiStore } from '@/stores/ui'
 import { formatCnDate, todayInShanghai } from '@/utils/dates'
+import AmbientGlow from '@/components/AmbientGlow.vue'
+import SecondFloorContainer from '@/components/SecondFloorContainer.vue'
+import FanCardDeck from '@/components/FanCardDeck.vue'
 import TopNavBar from '@/components/TopNavBar.vue'
 import CustomTabBar from '@/components/CustomTabBar.vue'
-import HorizontalStrip from '@/components/HorizontalStrip.vue'
 import TaskCard from '@/components/TaskCard.vue'
 import AppOverlays from '@/components/AppOverlays.vue'
 
@@ -175,6 +276,14 @@ const taskStore = useTaskStore()
 const ui = useUiStore()
 const skippedIds = ref<number[]>([])
 const weekFocusMinutes = ref(0)
+const deckMode = ref(false)
+const deckTopTask = ref<Task | null>(null)
+const pageScrollTop = ref(0)
+const secondFloorRef = ref<InstanceType<typeof SecondFloorContainer> | null>(null)
+
+onPageScroll((e) => {
+  pageScrollTop.value = e.scrollTop
+})
 
 const todayLabel = computed(() => formatCnDate(todayInShanghai()))
 
@@ -228,12 +337,45 @@ const nextTask = computed<Task | null>(
     null,
 )
 
-const nextReason = computed(() => {
-  if (!nextTask.value) return ''
-  if (overdueList.value.some((t) => t.id === nextTask.value!.id)) return '已逾期'
-  if (todayList.value.some((t) => t.id === nextTask.value!.id)) return '今天计划'
+function reasonOf(task: Task): string {
+  if (overdueList.value.some((t) => t.id === task.id)) return '已逾期'
+  if (todayList.value.some((t) => t.id === task.id)) return '今天计划'
   return '优先推进'
+}
+
+const nextReason = computed(() =>
+  nextTask.value ? reasonOf(nextTask.value) : '',
+)
+
+const ambientTone = computed<'Q1' | 'Q2' | 'Q3' | 'Q4' | 'neutral'>(() => {
+  const active = deckMode.value ? (deckTopTask.value ?? nextTask.value) : nextTask.value
+  return active?.quadrant ?? 'neutral'
 })
+
+function onDeckChange(task: Task) {
+  deckTopTask.value = task
+}
+
+function openSecondFloor() {
+  secondFloorRef.value?.openFloor()
+}
+
+function launchSecondFloorFocus(close: () => void) {
+  close()
+  if (nextTask.value) {
+    openFocus(nextTask.value)
+  }
+}
+
+function launchSecondFloorAi(close: () => void) {
+  close()
+  ui.openCapture('Q2')
+}
+
+function launchSecondFloorReview(close: () => void) {
+  close()
+  goReview()
+}
 
 const overdueRest = computed(() =>
   overdueList.value.filter((t) => t.id !== nextTask.value?.id),
@@ -280,50 +422,6 @@ function openFocus(task: Task) {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   margin-bottom: 14px;
-}
-
-.quick-pill {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-card);
-  border: 1px solid var(--border-hair);
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035);
-  cursor: pointer;
-}
-
-.quick-pill__text {
-  white-space: nowrap;
-  line-height: 1;
-}
-
-.quick-pill--ai {
-  background: var(--ai-surface);
-  border-color: var(--ai-border);
-  color: var(--ai-accent);
-}
-
-.quick-pill__dot {
-  width: 7px;
-  height: 7px;
-  flex-shrink: 0;
-  border-radius: 999px;
-}
-
-.quick-pill__dot--q1 {
-  background: var(--q1);
-}
-
-.quick-pill__dot--q2 {
-  background: var(--q2);
 }
 
 .stat-tile {
@@ -436,5 +534,214 @@ function openFocus(task: Task) {
 
 .section-title--danger {
   color: var(--danger);
+}
+
+.floor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-card);
+  border: 1px solid var(--ai-border);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ai-accent);
+  cursor: pointer;
+}
+
+.focus-stage {
+  margin-bottom: 4px;
+}
+
+.stage-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding: 0 2px;
+}
+
+.stage-mode-bar__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.stage-mode-switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hair);
+}
+
+.stage-mode-pill {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease;
+}
+
+.stage-mode-pill.is-on {
+  background: var(--bg-card);
+  color: var(--brand);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+.fan-task-card {
+  padding: 18px;
+  background: linear-gradient(145deg, var(--bg-card) 0%, var(--brand-soft) 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 二楼静室内容样式 */
+.sanctuary-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: auto 0;
+  padding: 18px 0;
+}
+
+.sanctuary-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.breath-ring {
+  width: 118px;
+  height: 118px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(
+    circle,
+    rgba(99, 102, 241, 0.16) 0%,
+    rgba(59, 111, 245, 0.06) 62%,
+    transparent 74%
+  );
+  animation: sf-breathe 6s ease-in-out infinite;
+}
+
+.breath-ring.is-calm {
+  animation: none;
+}
+
+@keyframes sf-breathe {
+  0%,
+  100% {
+    transform: scale(0.95);
+    opacity: 0.86;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.breath-ring__core {
+  width: 90px;
+  height: 90px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--ai-border);
+  box-shadow: 0 8px 24px rgba(79, 70, 229, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.breath-ring__num {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ai-accent);
+  line-height: 1;
+}
+
+.breath-ring__sub {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.sanctuary-title {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.sanctuary-desc {
+  font-size: 13px;
+  color: var(--text-secondary);
+  max-width: 280px;
+}
+
+.sanctuary-task {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sanctuary-task__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sanctuary-task__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.sanctuary-task__step {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+
+.sanctuary-cta {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.sanctuary-quick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.sanctuary-tile {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.sanctuary-tile__title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.sanctuary-tile__sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
 }
 </style>

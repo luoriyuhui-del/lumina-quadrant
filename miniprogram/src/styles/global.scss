@@ -220,10 +220,42 @@ button::after {
   }
 }
 
+/* ---------- H5 滚动透视列表景深（原生 Scroll-Driven，极克制护眼） ---------- */
+/* #ifdef H5 */
+@supports (animation-timeline: view()) {
+  @keyframes mp-scroll-perspective {
+    0% {
+      opacity: 0.86;
+      transform: perspective(900px) rotateX(3.2deg) scale(0.982);
+    }
+    18%,
+    82% {
+      opacity: 1;
+      transform: perspective(900px) rotateX(0deg) scale(1);
+    }
+    100% {
+      opacity: 0.86;
+      transform: perspective(900px) rotateX(-3.2deg) scale(0.982);
+    }
+  }
+
+  .page-shell:not(.theme-calm) .task-swipe-wrap {
+    animation: mp-scroll-perspective linear both;
+    animation-timeline: view();
+    animation-range: entry 0% exit 100%;
+    transform-origin: center center;
+  }
+}
+/* #endif */
+
 /* ---------- 一键静谧模式降级 ---------- */
 .theme-calm .ai-conic-glow {
   animation: none !important;
   box-shadow: none !important;
+}
+
+.theme-calm .task-swipe-wrap {
+  animation: none !important;
 }
 
 .theme-calm .tap-scale:active {

@@ -1,5 +1,6 @@
 <template>
   <view class="page-shell" :class="{ 'theme-dark': ui.dark, 'theme-calm': ui.calmMode }">
+    <AmbientGlow :tone="streaming ? 'ai' : 'neutral'" :calm="ui.calmMode" />
     <TopNavBar :title="mode === 'daily' ? '每日复盘' : '每周复盘'" subtitle="AI Reflection">
       <template #right>
         <view class="seg-mini">
@@ -56,6 +57,61 @@
           <text class="stat-mini__val num">
             {{ mode === 'daily' ? `${statsFourth} 项` : `${statsFourth} 天` }}
           </text>
+        </view>
+      </view>
+
+      <!-- 近 5 日复盘记忆扇形翻牌栈（按需展开） -->
+      <view v-if="mode === 'daily'" class="history-deck-box">
+        <view class="history-deck-head" @tap="toggleHistoryDeck">
+          <view class="history-deck-head__left">
+            <wd-icon name="layers" size="14px" color="var(--brand)" />
+            <text class="history-deck-head__title">近 5 日复盘翻牌回顾</text>
+          </view>
+          <text class="history-deck-head__toggle">
+            {{ historyOpen ? '收起' : '展开翻牌' }}
+          </text>
+        </view>
+
+        <view v-if="historyOpen" class="history-deck-body">
+          <view v-if="historyLoading" class="history-deck-loading">
+            <text>正在整理近 5 日复盘卡片…</text>
+          </view>
+          <FanCardDeck
+            v-else-if="recentReviews.length > 0"
+            :items="recentReviews"
+            key-field="date"
+            left-label="下一张"
+            right-label="去这天"
+            left-hint="← 下一天"
+            right-hint="打开编辑 →"
+            :calm="ui.calmMode"
+            @swipe-right="jumpToReviewDate"
+          >
+            <template #default="{ item }">
+              <view class="history-card" @tap.stop="jumpToReviewDate(item)">
+                <view class="history-card__top">
+                  <text class="history-card__date">{{ formatCnDate(item.date) }}</text>
+                  <text class="history-card__rate num">
+                    完成 {{ item.statistics.completedCount }}/{{ item.statistics.plannedCount }}
+                  </text>
+                </view>
+                <text class="history-card__excerpt">
+                  {{
+                    item.wentWell ||
+                    item.tomorrowImprovement ||
+                    item.obstacles ||
+                    '这一天还没有写下文字复盘，点卡片随时补记。'
+                  }}
+                </text>
+                <view class="history-card__foot">
+                  <text class="history-card__focus num">
+                    专注 {{ item.statistics.focusMinutes }} 分钟
+                  </text>
+                  <text class="history-card__go">点击切到此日 →</text>
+                </view>
+              </view>
+            </template>
+          </FanCardDeck>
         </view>
       </view>
 
@@ -209,6 +265,8 @@ import {
 } from '@/utils/dates'
 import { debounce, formatClockTime, throttle } from '@/utils/timing'
 import TopNavBar from '@/components/TopNavBar.vue'
+import AmbientGlow from '@/components/AmbientGlow.vue'
+import FanCardDeck from '@/components/FanCardDeck.vue'
 import CustomTabBar from '@/components/CustomTabBar.vue'
 import AppOverlays from '@/components/AppOverlays.vue'
 import MorphBtn from '@/components/MorphBtn.vue'
@@ -224,6 +282,9 @@ const saving = ref(false)
 const autoSaving = ref(false)
 const autoSaveState = ref<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle')
 const lastSavedAt = ref('')
+const historyOpen = ref(false)
+const historyLoading = ref(false)
+const recentReviews = ref<DailyReview[]>([])
 
 const formValues = reactive<Record<string, string>>({
   wentWell: '',
@@ -404,6 +465,29 @@ const stepDate = throttle((dir: -1 | 1) => {
   date.value = shiftDate(date.value, mode.value === 'daily' ? dir : dir * 7)
   void load()
 }, 350)
+
+async function toggleHistoryDeck() {
+  historyOpen.value = !historyOpen.value
+  if (!historyOpen.value || recentReviews.value.length > 0) return
+  historyLoading.value = true
+  try {
+    const today = todayInShanghai()
+    const dates = [0, -1, -2, -3, -4].map((offset) => shiftDate(today, offset))
+    const settled = await Promise.all(
+      dates.map((d) => luminaApi.dailyReview(d).catch(() => null)),
+    )
+    recentReviews.value = settled.filter((r): r is DailyReview => r !== null)
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+function jumpToReviewDate(item: DailyReview) {
+  debouncedAutoSave.cancel()
+  date.value = item.date
+  historyOpen.value = false
+  void load()
+}
 
 async function startStream() {
   resetStreamState()
@@ -859,5 +943,102 @@ const handleManualSave = throttle(() => {
   width: 100%;
   min-height: 46px;
   margin-top: 2px;
+}
+
+.history-deck-box {
+  margin-bottom: 12px;
+}
+
+.history-deck-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: var(--radius-card);
+  background: var(--bg-card);
+  border: 1px solid var(--border-hair);
+  cursor: pointer;
+}
+
+.history-deck-head__left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.history-deck-head__title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.history-deck-head__toggle {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.history-deck-body {
+  margin-top: 10px;
+}
+
+.history-deck-loading {
+  padding: 20px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.history-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--bg-card);
+}
+
+.history-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.history-card__date {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.history-card__rate {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--brand);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+}
+
+.history-card__excerpt {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 62px;
+}
+
+.history-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.history-card__go {
+  color: var(--brand);
+  font-weight: 600;
 }
 </style>

@@ -1,5 +1,9 @@
 <template>
   <view class="page-shell" :class="{ 'theme-dark': ui.dark, 'theme-calm': ui.calmMode }">
+    <AmbientGlow
+      :tone="selectedQuadrant === 'ALL' ? 'neutral' : selectedQuadrant"
+      :calm="ui.calmMode"
+    />
     <TopNavBar title="四象限矩阵" subtitle="Eisenhower Bento">
       <template #right>
         <view
@@ -85,6 +89,7 @@ import { useTaskStore } from '@/stores/tasks'
 import { useUiStore } from '@/stores/ui'
 import { QUADRANT_META } from '@/utils/dates'
 import TopNavBar from '@/components/TopNavBar.vue'
+import AmbientGlow from '@/components/AmbientGlow.vue'
 import CustomTabBar from '@/components/CustomTabBar.vue'
 import TaskCard from '@/components/TaskCard.vue'
 import AppOverlays from '@/components/AppOverlays.vue'

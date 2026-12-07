@@ -101,3 +101,73 @@ export function request<T>(
     })
   })
 }
+
+export async function uploadAudio<T>(
+  path: string,
+  source: Blob | string,
+  filename = 'voice.mp3',
+): Promise<T> {
+  const token = getToken()
+  // #ifdef H5
+  if (typeof source !== 'string') {
+    const form = new FormData()
+    form.append('audio', source, filename)
+    const headers: Record<string, string> = {}
+    if (token) {
+      headers.Authorization = `Bearer ${token}`
+    }
+    const res = await fetch(`${apiBaseUrl()}${path}`, {
+      method: 'POST',
+      headers,
+      body: form,
+      credentials: 'same-origin',
+    })
+    if (!res.ok) {
+      let payload = { code: 'REQUEST_FAILED', message: '语音转写失败，请重试' }
+      try {
+        payload = (await res.json()) as { code: string; message: string }
+      } catch {
+        // ignore parse failure
+      }
+      throw new ApiError(res.status, payload.code, payload.message)
+    }
+    return (await res.json()) as T
+  }
+  // #endif
+
+  return new Promise<T>((resolve, reject) => {
+    const headers: Record<string, string> = {}
+    if (token) {
+      headers.Authorization = `Bearer ${token}`
+    }
+    uni.uploadFile({
+      url: `${apiBaseUrl()}${path}`,
+      filePath: typeof source === 'string' ? source : '',
+      name: 'audio',
+      header: headers,
+      timeout: AI_REQUEST_TIMEOUT_MS,
+      success: (res) => {
+        let parsed: Record<string, unknown> = {}
+        try {
+          parsed = JSON.parse(res.data || '{}') as Record<string, unknown>
+        } catch {
+          parsed = {}
+        }
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          resolve(parsed as T)
+          return
+        }
+        reject(
+          new ApiError(
+            res.statusCode,
+            String(parsed.code ?? 'STT_FAILED'),
+            String(parsed.message ?? '语音转写失败，请重试'),
+          ),
+        )
+      },
+      fail: () => {
+        reject(new ApiError(0, 'NETWORK_ERROR', '语音上传失败，请检查网络'))
+      },
+    })
+  })
+}

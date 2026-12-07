@@ -1,4 +1,4 @@
-import { AI_REQUEST_TIMEOUT_MS, request } from './http'
+import { AI_REQUEST_TIMEOUT_MS, request, uploadAudio } from './http'
 import { streamReviewSse, type StreamCallbacks } from './stream'
 import type {
   AiStatus,
@@ -6,12 +6,14 @@ import type {
   CaptureParseResponse,
   CreateTaskPayload,
   DailyReview,
+  MorningBriefing,
   Quadrant,
   RestDay,
   Task,
   TodayTasks,
   Trends,
   UnstuckResponse,
+  VoiceTranscribeResponse,
   WeeklyReview,
 } from './types'
 
@@ -114,4 +116,16 @@ export const luminaApi = {
     streamReviewSse('/api/ai/reviews/daily/stream', date, callbacks),
   streamWeeklyReview: (date: string, callbacks: StreamCallbacks) =>
     streamReviewSse('/api/ai/reviews/weekly/stream', date, callbacks),
+  getMorningBriefing: (date?: string) => {
+    const query = date ? `?date=${encodeURIComponent(date)}` : ''
+    return request<MorningBriefing>(`/api/ai/morning-briefing${query}`)
+  },
+  generateMorningBriefing: (date?: string, forceRefresh = false) =>
+    request<MorningBriefing>('/api/ai/morning-briefing', {
+      method: 'POST',
+      data: { date: date ?? null, forceRefresh },
+      timeout: AI_REQUEST_TIMEOUT_MS,
+    }),
+  transcribeVoice: (source: Blob | string, filename = 'voice.mp3') =>
+    uploadAudio<VoiceTranscribeResponse>('/api/ai/transcribe', source, filename),
 }

@@ -130,6 +130,16 @@
         </view>
       </view>
 
+      <!-- AI 晨间减法简报 -->
+      <MorningBriefingCard
+        :date="todayKey"
+        :briefing="morningBriefing"
+        :tasks="taskStore.allTasks"
+        @updated="morningBriefing = $event"
+        @focus="openFocus"
+        @changed="load"
+      />
+
       <!-- 下一件重点 Spotlight 卡 / 扇形叠卡抽卡模式 -->
       <view v-if="nextTask" class="focus-stage">
         <view v-if="candidates.length > 1" class="stage-mode-bar">
@@ -282,7 +292,7 @@
 import { computed, ref } from 'vue'
 import { onPageScroll, onShow } from '@dcloudio/uni-app'
 import { luminaApi } from '@/api/lumina'
-import type { Task } from '@/api/types'
+import type { MorningBriefing, Task } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useTaskStore } from '@/stores/tasks'
 import { useUiStore } from '@/stores/ui'
@@ -290,6 +300,7 @@ import { formatCnDate, todayInShanghai } from '@/utils/dates'
 import AmbientGlow from '@/components/AmbientGlow.vue'
 import SecondFloorContainer from '@/components/SecondFloorContainer.vue'
 import FanCardDeck from '@/components/FanCardDeck.vue'
+import MorningBriefingCard from '@/components/MorningBriefingCard.vue'
 import TopNavBar from '@/components/TopNavBar.vue'
 import CustomTabBar from '@/components/CustomTabBar.vue'
 import TaskCard from '@/components/TaskCard.vue'
@@ -306,13 +317,15 @@ const pageScrollTop = ref(0)
 const isRestDay = ref(false)
 const restBusy = ref(false)
 const showOverdueInRest = ref(false)
+const morningBriefing = ref<MorningBriefing | null>(null)
 const secondFloorRef = ref<InstanceType<typeof SecondFloorContainer> | null>(null)
 
 onPageScroll((e) => {
   pageScrollTop.value = e.scrollTop
 })
 
-const todayLabel = computed(() => formatCnDate(todayInShanghai()))
+const todayKey = computed(() => todayInShanghai())
+const todayLabel = computed(() => formatCnDate(todayKey.value))
 
 function goReview() {
   uni.reLaunch({ url: '/pages/review/index' })
@@ -337,6 +350,14 @@ async function load() {
     })
     .catch(() => {
       isRestDay.value = false
+    })
+  luminaApi
+    .getMorningBriefing(todayInShanghai())
+    .then((res) => {
+      morningBriefing.value = res
+    })
+    .catch(() => {
+      // ignore cache read error
     })
 }
 

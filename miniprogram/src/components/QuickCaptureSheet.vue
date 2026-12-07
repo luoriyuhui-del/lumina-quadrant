@@ -70,22 +70,68 @@
       </view>
 
       <view v-else class="ai-form">
-        <view class="ai-tip">
-          <text>输入一段口语化待办，AI 自动拆成多条任务、判断 Q1–Q4 并写出 2 分钟第一步。</text>
-        </view>
         <textarea
           v-model="aiText"
           class="sheet-textarea sheet-textarea--tall"
-          placeholder="例如：明晚前要把项目文档发评审；这周抽空练两次背；顺便去取快递"
+          placeholder="说或写一段待办，AI 自动分象限并生成 2 分钟第一步…"
           placeholder-style="color: #94a3b8; font-size: 14px;"
           :maxlength="1000"
           :fixed="true"
           :cursor-spacing="24"
           :disable-default-padding="true"
         />
+        <VoiceWaveform
+          v-if="voiceState === 'listening' || voiceState === 'collapsing'"
+          :stream="voiceStream"
+          :collapsing="voiceState === 'collapsing'"
+          :cancelling="voiceCancelling"
+          :seconds="voiceSeconds"
+          :confirmed-text="voiceConfirmed"
+          :interim-text="voiceInterim"
+          :level="mpVoiceLevel"
+        />
+        <view class="voice-bar">
+          <view
+            class="voice-hold-btn"
+            :class="{
+              'is-listening': voiceState === 'listening' && !voiceCancelling,
+              'is-cancelling': voiceState === 'listening' && voiceCancelling,
+              'is-busy':
+                voiceState === 'requesting' ||
+                voiceState === 'collapsing' ||
+                voiceState === 'transcribing' ||
+                busy,
+            }"
+            role="button"
+            aria-label="按住说话"
+            @touchstart.prevent="onVoiceTouchStart"
+            @touchmove.prevent="onVoiceTouchMove"
+            @touchend.prevent="onVoicePressEnd"
+            @touchcancel.prevent="onVoicePressCancel"
+            @mousedown.prevent="onVoiceMouseDown"
+          >
+            <text class="voice-dot" />
+            <text class="voice-hold-label">
+              {{
+                voiceState === 'requesting'
+                  ? '请求麦克风权限…'
+                  : voiceState === 'listening'
+                    ? voiceCancelling
+                      ? '松开取消'
+                      : `松开结束 · 上滑取消  0:${String(voiceSeconds).padStart(2, '0')}`
+                    : voiceState === 'transcribing'
+                      ? '正在转写…'
+                      : '按住 说话'
+              }}
+            </text>
+          </view>
+          <text v-if="voiceHint" class="voice-sample" @tap="useSampleVoice">
+            填入示例
+          </text>
+        </view>
         <button
           class="pill-btn pill-btn--ai full-btn tap-scale"
-          :disabled="busy"
+          :disabled="busy || voiceState === 'transcribing'"
           @tap="runAiParse"
         >
           {{ busy ? '正在智能分诊…' : 'AI 拆解并分象限' }}
@@ -147,11 +193,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { luminaApi } from '@/api/lumina'
 import type { CreateTaskPayload, ParsedTaskDraft, Quadrant } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
 import { QUADRANT_FLAGS, QUADRANT_META, todayInShanghai } from '@/utils/dates'
+import VoiceWaveform from '@/components/VoiceWaveform.vue'
+
+const SAMPLE_VOICE_TEXT =
+  '今晚前要把项目评审 PPT 发出去；这周抽空练两次背；顺便下班取一下快递'
 
 const emit = defineEmits<{
   saved: []
@@ -166,6 +216,483 @@ const aiText = ref('')
 const busy = ref(false)
 const savingBatch = ref(false)
 const engineMode = ref<'LIVE' | 'DEMO_FALLBACK'>('DEMO_FALLBACK')
+const voiceState = ref<'idle' | 'requesting' | 'listening' | 'collapsing' | 'transcribing'>('idle')
+const voiceCancelling = ref(false)
+const voiceSeconds = ref(0)
+const voiceHint = ref(false)
+const voiceConfirmed = ref('')
+const voiceInterim = ref('')
+const mpVoiceLevel = ref(0)
+const voiceStream = shallowRef<MediaStream | null>(null)
+const CANCEL_SLIDE_PX = 52
+let voiceTimer: ReturnType<typeof setInterval> | null = null
+let collapseTimer: ReturnType<typeof setTimeout> | null = null
+let activeStopper: ((cancelled: boolean) => void) | null = null
+let isPressing = false
+let pressStartY = 0
+let baseAiText = ''
+let latestSpoken = ''
+
+function hapticLight() {
+  if (ui.calmMode) return
+  try {
+    uni.vibrateShort?.({ type: 'light' })
+  } catch {
+    // ignore unsupported platform
+  }
+}
+
+function clearVoiceTimer() {
+  if (voiceTimer) {
+    clearInterval(voiceTimer)
+    voiceTimer = null
+  }
+}
+
+function clearCollapseTimer() {
+  if (collapseTimer) {
+    clearTimeout(collapseTimer)
+    collapseTimer = null
+  }
+}
+
+function startVoiceTimer() {
+  clearVoiceTimer()
+  voiceSeconds.value = 0
+  voiceTimer = setInterval(() => {
+    voiceSeconds.value += 1
+  }, 1000)
+}
+
+function releaseVoiceStream() {
+  const s = voiceStream.value
+  if (s) {
+    s.getTracks().forEach((t) => {
+      try {
+        t.stop()
+      } catch {
+        // ignore
+      }
+    })
+    voiceStream.value = null
+  }
+}
+
+function mergeVoiceText(spoken: string): string {
+  const clean = spoken.trim()
+  const base = baseAiText.trim()
+  if (!clean) return base
+  if (!base) return clean
+  return `${base} ${clean}`
+}
+
+function leaveVoiceTextEditable(spoken: string, cancelled = false) {
+  if (cancelled) {
+    aiText.value = baseAiText
+    uni.showToast({ title: '已取消语音输入', icon: 'none' })
+  } else {
+    const merged = mergeVoiceText(spoken)
+    if (merged) {
+      aiText.value = merged
+      uni.showToast({ title: '语音已填入，可自由编辑', icon: 'none' })
+    }
+  }
+  voiceConfirmed.value = ''
+  voiceInterim.value = ''
+  voiceCancelling.value = false
+  mpVoiceLevel.value = 0
+  latestSpoken = ''
+}
+
+function collapseWave200ms(
+  spoken: string,
+  cancelled = false,
+  afterCollapse?: () => void,
+) {
+  clearVoiceTimer()
+  releaseVoiceStream()
+  voiceState.value = 'collapsing'
+  clearCollapseTimer()
+  collapseTimer = setTimeout(() => {
+    collapseTimer = null
+    if (afterCollapse) {
+      afterCollapse()
+    } else {
+      voiceState.value = 'idle'
+      leaveVoiceTextEditable(spoken, cancelled)
+    }
+  }, 200)
+}
+
+// #ifdef H5
+let mouseMoveListener: ((e: MouseEvent) => void) | null = null
+let mouseUpListener: (() => void) | null = null
+
+function detachMouseListeners() {
+  if (mouseMoveListener) {
+    window.removeEventListener('mousemove', mouseMoveListener)
+    mouseMoveListener = null
+  }
+  if (mouseUpListener) {
+    window.removeEventListener('mouseup', mouseUpListener)
+    mouseUpListener = null
+  }
+}
+// #endif
+
+function stopVoiceResources() {
+  isPressing = false
+  // #ifdef H5
+  detachMouseListeners()
+  // #endif
+  clearVoiceTimer()
+  clearCollapseTimer()
+  if (activeStopper) {
+    const fn = activeStopper
+    activeStopper = null
+    fn(true)
+  }
+  releaseVoiceStream()
+  voiceConfirmed.value = ''
+  voiceInterim.value = ''
+  voiceCancelling.value = false
+  mpVoiceLevel.value = 0
+  voiceState.value = 'idle'
+}
+
+onUnmounted(() => {
+  stopVoiceResources()
+})
+
+function useSampleVoice() {
+  baseAiText = ''
+  voiceHint.value = false
+  leaveVoiceTextEditable(SAMPLE_VOICE_TEXT, false)
+}
+
+function updateSlideCancel(currentY: number) {
+  if (!isPressing || voiceState.value !== 'listening') return
+  const pulledUp = pressStartY - currentY
+  const nextCancel = pulledUp >= CANCEL_SLIDE_PX
+  if (nextCancel !== voiceCancelling.value) {
+    voiceCancelling.value = nextCancel
+    hapticLight()
+  }
+}
+
+function onVoiceTouchStart(e: TouchEvent) {
+  const y = e.touches?.[0]?.clientY ?? 0
+  void startHoldVoice(y)
+}
+
+function onVoiceTouchMove(e: TouchEvent) {
+  const y = e.touches?.[0]?.clientY
+  if (typeof y === 'number') {
+    updateSlideCancel(y)
+  }
+}
+
+function onVoicePressEnd() {
+  finishHoldVoice(voiceCancelling.value)
+}
+
+function onVoicePressCancel() {
+  finishHoldVoice(true)
+}
+
+function onVoiceMouseDown(e: MouseEvent) {
+  // #ifdef H5
+  detachMouseListeners()
+  mouseMoveListener = (moveEvt: MouseEvent) => {
+    updateSlideCancel(moveEvt.clientY)
+  }
+  mouseUpListener = () => {
+    detachMouseListeners()
+    finishHoldVoice(voiceCancelling.value)
+  }
+  window.addEventListener('mousemove', mouseMoveListener)
+  window.addEventListener('mouseup', mouseUpListener)
+  void startHoldVoice(e.clientY)
+  // #endif
+}
+
+function finishHoldVoice(cancelled: boolean) {
+  if (!isPressing) return
+  isPressing = false
+  // #ifdef H5
+  detachMouseListeners()
+  // #endif
+
+  // 仍在等待系统权限弹窗时松手：交给 startHoldVoice 授权回调安全清理
+  if (voiceState.value === 'requesting') {
+    voiceCancelling.value = false
+    return
+  }
+  if (voiceState.value !== 'listening') {
+    voiceCancelling.value = false
+    return
+  }
+
+  const fn = activeStopper
+  activeStopper = null
+  if (fn) {
+    fn(cancelled)
+  } else {
+    collapseWave200ms(latestSpoken, cancelled)
+  }
+}
+
+async function startHoldVoice(startY: number) {
+  if (
+    busy.value ||
+    voiceState.value !== 'idle'
+  ) {
+    return
+  }
+
+  isPressing = true
+  pressStartY = startY
+  voiceCancelling.value = false
+  voiceHint.value = false
+  voiceConfirmed.value = ''
+  voiceInterim.value = ''
+  latestSpoken = ''
+  baseAiText = aiText.value
+
+  // #ifdef H5
+  if (!navigator.mediaDevices?.getUserMedia) {
+    isPressing = false
+    detachMouseListeners()
+    voiceHint.value = true
+    uni.showToast({ title: '当前浏览器不支持麦克风，可点填入示例', icon: 'none' })
+    return
+  }
+
+  // 先请求麦克风权限，通过后再展示 24 根实时音量波形
+  voiceState.value = 'requesting'
+  let stream: MediaStream
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+  } catch {
+    isPressing = false
+    detachMouseListeners()
+    voiceState.value = 'idle'
+    voiceHint.value = true
+    uni.showToast({ title: '麦克风权限未开启', icon: 'none' })
+    return
+  }
+
+  // 若首次弹出系统权限框导致手指松开，拿到权限后不偷偷录音，礼貌提示再次按住即可
+  if (!isPressing) {
+    stream.getTracks().forEach((t) => {
+      try {
+        t.stop()
+      } catch {
+        // ignore
+      }
+    })
+    voiceState.value = 'idle'
+    uni.showToast({ title: '麦克风已就绪，按住按钮即可说话', icon: 'none' })
+    return
+  }
+
+  voiceStream.value = stream
+
+  const win = window as unknown as {
+    SpeechRecognition?: new () => {
+      lang: string
+      continuous: boolean
+      interimResults: boolean
+      onresult: ((e: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null
+      onerror: ((e: { error: string }) => void) | null
+      onend: (() => void) | null
+      start: () => void
+      stop: () => void
+      abort: () => void
+    }
+    webkitSpeechRecognition?: new () => {
+      lang: string
+      continuous: boolean
+      interimResults: boolean
+      onresult: ((e: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null
+      onerror: ((e: { error: string }) => void) | null
+      onend: (() => void) | null
+      start: () => void
+      stop: () => void
+      abort: () => void
+    }
+  }
+  const SpeechCtor = win.SpeechRecognition || win.webkitSpeechRecognition
+  if (SpeechCtor) {
+    const recognition = new SpeechCtor()
+    recognition.lang = 'zh-CN'
+    recognition.continuous = true
+    recognition.interimResults = true
+
+    recognition.onresult = (event) => {
+      let confirmed = ''
+      let interim = ''
+      for (let i = 0; i < event.results.length; i += 1) {
+        const res = event.results[i]
+        const piece = res?.[0]?.transcript ?? ''
+        if (res?.isFinal) confirmed += piece
+        else interim += piece
+      }
+      voiceConfirmed.value = confirmed
+      voiceInterim.value = interim
+      latestSpoken = `${confirmed}${interim}`.trim()
+      if (!voiceCancelling.value) {
+        aiText.value = mergeVoiceText(latestSpoken)
+      }
+    }
+    recognition.onerror = (event) => {
+      if (event?.error === 'no-speech' || event?.error === 'aborted') return
+      isPressing = false
+      detachMouseListeners()
+      clearVoiceTimer()
+      activeStopper = null
+      releaseVoiceStream()
+      voiceCancelling.value = false
+      voiceState.value = 'idle'
+      voiceHint.value = true
+      uni.showToast({ title: '原生语音受限，可点填入示例或改用键盘听写', icon: 'none' })
+    }
+    recognition.onend = () => {
+      if (activeStopper) {
+        isPressing = false
+        detachMouseListeners()
+        activeStopper = null
+        collapseWave200ms(latestSpoken, voiceCancelling.value)
+      }
+    }
+    try {
+      hapticLight()
+      voiceState.value = 'listening'
+      startVoiceTimer()
+      activeStopper = (cancelled: boolean) => {
+        try {
+          if (cancelled) recognition.abort()
+          else recognition.stop()
+        } catch {
+          // ignore
+        }
+        collapseWave200ms(latestSpoken, cancelled)
+      }
+      recognition.start()
+      return
+    } catch {
+      isPressing = false
+      detachMouseListeners()
+      clearVoiceTimer()
+      releaseVoiceStream()
+      voiceState.value = 'idle'
+    }
+  }
+
+  isPressing = false
+  detachMouseListeners()
+  releaseVoiceStream()
+  voiceState.value = 'idle'
+  voiceHint.value = true
+  uni.showToast({ title: '当前浏览器不支持原生语音，可点填入示例', icon: 'none' })
+  return
+  // #endif
+
+  // #ifndef H5
+  voiceState.value = 'requesting'
+  try {
+    await new Promise<void>((resolve, reject) => {
+      uni.authorize({
+        scope: 'scope.record',
+        success: () => resolve(),
+        fail: () => reject(new Error('denied')),
+      })
+    })
+  } catch {
+    isPressing = false
+    voiceState.value = 'idle'
+    voiceHint.value = true
+    uni.showToast({ title: '请先在小程序设置中允许麦克风权限', icon: 'none' })
+    return
+  }
+
+  if (!isPressing) {
+    voiceState.value = 'idle'
+    uni.showToast({ title: '麦克风已就绪，按住按钮即可说话', icon: 'none' })
+    return
+  }
+
+  const recorder = uni.getRecorderManager()
+  let mpCancelled = false
+  hapticLight()
+  voiceState.value = 'listening'
+  mpVoiceLevel.value = 0
+  startVoiceTimer()
+
+  if (typeof recorder.onFrameRecorded === 'function') {
+    recorder.onFrameRecorded((frame) => {
+      const buf = frame?.frameBuffer
+      if (!buf || buf.byteLength < 4) return
+      const pcm = new Int16Array(buf)
+      let sum = 0
+      const step = Math.max(1, Math.floor(pcm.length / 256))
+      let n = 0
+      for (let i = 0; i < pcm.length; i += step) {
+        const s = pcm[i] / 32768
+        sum += s * s
+        n += 1
+      }
+      const rms = n > 0 ? Math.sqrt(sum / n) : 0
+      mpVoiceLevel.value = Math.max(0, Math.min(1, (rms - 0.016) / 0.2))
+    })
+  }
+
+  recorder.onStop((res) => {
+    activeStopper = null
+    if (mpCancelled) {
+      collapseWave200ms('', true)
+      return
+    }
+    collapseWave200ms('', false, async () => {
+      if (!res?.tempFilePath) {
+        voiceState.value = 'idle'
+        return
+      }
+      voiceState.value = 'transcribing'
+      try {
+        const transcribed = await luminaApi.transcribeVoice(res.tempFilePath, 'voice.mp3')
+        voiceState.value = 'idle'
+        leaveVoiceTextEditable(transcribed.text, false)
+      } catch (err) {
+        voiceState.value = 'idle'
+        voiceHint.value = true
+        uni.showToast({
+          title: err instanceof Error ? err.message : '语音转写失败',
+          icon: 'none',
+        })
+      }
+    })
+  })
+  recorder.onError(() => {
+    isPressing = false
+    clearVoiceTimer()
+    activeStopper = null
+    voiceCancelling.value = false
+    voiceState.value = 'idle'
+    voiceHint.value = true
+    uni.showToast({ title: '录音未启动，请检查麦克风权限', icon: 'none' })
+  })
+  activeStopper = (cancelled: boolean) => {
+    mpCancelled = cancelled
+    try {
+      recorder.stop()
+    } catch {
+      collapseWave200ms('', cancelled)
+    }
+  }
+  recorder.start({ format: 'mp3', duration: 45000, frameSize: 4 })
+  // #endif
+}
 
 interface EditableDraft extends ParsedTaskDraft {
   uid: string
@@ -187,6 +714,7 @@ const checkedCount = computed(
 )
 
 function close() {
+  stopVoiceResources()
   ui.closeCapture()
 }
 
@@ -542,5 +1070,74 @@ async function confirmBatch() {
 .full-btn {
   width: 100%;
   min-height: 44px;
+}
+
+.voice-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.voice-hold-btn {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1.5px solid var(--border-input);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease, color 140ms ease;
+}
+
+.voice-hold-label {
+  pointer-events: none;
+}
+
+.voice-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ai-accent);
+  pointer-events: none;
+}
+
+.voice-hold-btn.is-listening {
+  background: var(--ai-surface);
+  border-color: var(--ai-accent);
+  color: var(--ai-accent);
+  transform: scale(0.985);
+}
+
+.voice-hold-btn.is-cancelling {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #dc2626;
+  transform: scale(0.985);
+}
+
+.voice-hold-btn.is-cancelling .voice-dot {
+  background: #dc2626;
+}
+
+.voice-hold-btn.is-busy {
+  opacity: 0.6;
+}
+
+.voice-sample {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ai-accent);
+  flex-shrink: 0;
 }
 </style>

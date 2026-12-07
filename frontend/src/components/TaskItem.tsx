@@ -6,6 +6,7 @@ import { formatDate } from '../app/dates'
 import { toast } from '../app/toast'
 import { Button } from './Button'
 import { StuckPrompt } from './StuckPrompt'
+import { TaskElapsedBadge } from './TaskElapsedBadge'
 
 interface TaskItemProps {
   task: Task
@@ -165,6 +166,12 @@ export function TaskItem({
           {(task.postponeCount ?? 0) > 0 && (
             <span>顺延 {task.postponeCount} 次</span>
           )}
+          <TaskElapsedBadge
+            status={task.status}
+            startedAt={task.startedAt}
+            completedAt={task.completedAt}
+            mode="summary"
+          />
         </div>
         {task.tags.length > 0 && (
           <div className="task-row__tags" aria-label="任务标签">
@@ -215,15 +222,22 @@ export function TaskItem({
           )}
         {(task.status === 'TODO' || task.status === 'IN_PROGRESS') && (
           <div className="task-row__actions">
-            {task.status === 'TODO' && (
+            {task.status === 'TODO' ? (
               <Button
                 className="has-tooltip"
                 loading={busy === 'start'}
                 onClick={() => action('start')}
-                data-tooltip="标记为进行中"
+                data-tooltip="开始任务并启动计时"
               >
                 开始
               </Button>
+            ) : (
+              <TaskElapsedBadge
+                status={task.status}
+                startedAt={task.startedAt}
+                completedAt={task.completedAt}
+                mode="live"
+              />
             )}
             <Button
               variant="primary"

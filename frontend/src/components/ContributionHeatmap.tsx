@@ -67,6 +67,7 @@ export function ContributionHeatmap({
     date: string
     count: number
     reviewed: boolean
+    restDay: boolean
     level: number
     column: number
     row: number
@@ -82,6 +83,7 @@ export function ContributionHeatmap({
         date,
         count,
         reviewed: entry?.reviewed ?? false,
+        restDay: entry?.restDay ?? false,
         level: levelOf(count),
         column: week,
         row,
@@ -142,11 +144,11 @@ export function ContributionHeatmap({
           ))}
 
           {cells.map((cell) => {
-            const label = `${cell.date}：完成 ${cell.count} 项${cell.reviewed ? ' · 已复盘' : ''}`
+            const label = `${cell.date}：${cell.restDay ? '休整日 · ' : ''}完成 ${cell.count} 项${cell.reviewed ? ' · 已复盘' : ''}`
             return (
               <span
                 key={cell.date}
-                className={`heatmap__cell heatmap__cell--l${cell.level}${cell.date === endDate ? ' heatmap__cell--today' : ''}`}
+                className={`heatmap__cell ${cell.restDay ? 'heatmap__cell--rest' : `heatmap__cell--l${cell.level}`}${cell.date === endDate ? ' heatmap__cell--today' : ''}`}
                 style={{ gridColumn: 2 + cell.column, gridRow: 2 + cell.row }}
                 onMouseEnter={() => setHovered(label)}
                 onMouseLeave={() => setHovered(null)}
@@ -160,6 +162,13 @@ export function ContributionHeatmap({
       <div className="heatmap__legend" aria-hidden="true">
         <span className="heatmap__hover-readout">
           {hovered ?? '悬停方块查看当日记录'}
+        </span>
+        <span className="heatmap__rest-key">
+          <i
+            className="heatmap__cell heatmap__cell--rest"
+            style={{ width: cell - 2, height: cell - 2 }}
+          />
+          休整日
         </span>
         <span>少</span>
         {[0, 1, 2, 3, 4].map((level) => (

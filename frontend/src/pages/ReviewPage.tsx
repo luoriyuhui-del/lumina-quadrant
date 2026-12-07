@@ -5,7 +5,13 @@ import {
   useState,
   type FormEvent,
 } from 'react'
-import { CaretLeft, CaretRight } from '@phosphor-icons/react'
+import {
+  ArrowSquareOut,
+  CaretLeft,
+  CaretRight,
+  Copy,
+  DownloadSimple,
+} from '@phosphor-icons/react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type {
@@ -15,6 +21,14 @@ import type {
   WeeklyStatistics,
 } from '../api/types'
 import { useAsyncData } from '../app/useAsyncData'
+import {
+  buildDailyReviewMarkdown,
+  buildObsidianNewUri,
+  buildWeeklyReviewMarkdown,
+  downloadTextFile,
+  launchObsidianUri,
+} from '../app/exporters'
+import { toast } from '../app/toast'
 import {
   formatDate,
   formatRate,
@@ -120,6 +134,16 @@ export function ReviewPage() {
   })
   const weeklyState = useAsyncData(weeklyLoader, {
     cacheKey: `review:weekly:${weekStart}`,
+  })
+  const restDayLoader = useCallback(
+    (signal: AbortSignal) =>
+      typeof api.restDay === 'function'
+        ? api.restDay(date, signal).catch(() => null)
+        : Promise.resolve(null),
+    [date],
+  )
+  const restDayState = useAsyncData(restDayLoader, {
+    cacheKey: `rest:${date}`,
   })
 
   const [dailyForm, setDailyForm] = useState<ReviewInput>(blankDaily)
@@ -452,6 +476,79 @@ export function ReviewPage() {
               ? '周复盘已与服务器同步。'
               : '这一周还没有写周复盘。'))
 
+  function buildExportPayload(): {
+    filename: string
+    noteName: string
+    markdown: string
+  } | null {
+    if (mode === 'daily' && dailyState.data) {
+      const merged = {
+        ...dailyState.data,
+        wentWell: dailyForm.wentWell,
+        obstacles: dailyForm.obstacles,
+        tomorrowImprovement: dailyForm.tomorrowImprovement,
+      }
+      const noteName = `${date}-Lumina每日复盘`
+      return {
+        filename: `${noteName}.md`,
+        noteName,
+        markdown: buildDailyReviewMarkdown(merged, {
+          restDay: restDayState.data?.active,
+          restNote: restDayState.data?.note,
+        }),
+      }
+    }
+    if (mode === 'weekly' && weeklyState.data) {
+      const merged = {
+        ...weeklyState.data,
+        highlights: weeklyForm.highlights,
+        blockers: weeklyForm.blockers,
+        nextWeekFocus: weeklyForm.nextWeekFocus,
+      }
+      const noteName = `${weekStart}-Lumina每周复盘`
+      return {
+        filename: `${noteName}.md`,
+        noteName,
+        markdown: buildWeeklyReviewMarkdown(merged),
+      }
+    }
+    return null
+  }
+
+  function handleDownloadMd() {
+    const payload = buildExportPayload()
+    if (!payload) return
+    downloadTextFile(payload.filename, payload.markdown)
+    toast.success('已导出 Obsidian Markdown', payload.filename)
+  }
+
+  async function handleCopyMd() {
+    const payload = buildExportPayload()
+    if (!payload) return
+    try {
+      await navigator.clipboard.writeText(payload.markdown)
+      toast.success(
+        '已复制 Markdown 到剪贴板',
+        '含 YAML 属性头，可直接粘贴进 Obsidian',
+      )
+    } catch {
+      toast.error('剪贴板写入失败', '请尝试改用「下载 .md」')
+    }
+  }
+
+  async function handleOpenObsidian() {
+    const payload = buildExportPayload()
+    if (!payload) return
+    const uri = buildObsidianNewUri(payload.noteName, payload.markdown)
+    if (uri.length > 7500) {
+      await handleCopyMd()
+      toast.info('复盘内容较长，已自动复制到剪贴板', '打开 Obsidian 粘贴即可')
+      return
+    }
+    launchObsidianUri(uri)
+    toast.info('正在唤起本地 Obsidian', payload.noteName)
+  }
+
   return (
     <>
       <PageHeader
@@ -513,6 +610,42 @@ export function ReviewPage() {
             <CaretRight size={22} aria-hidden="true" />
           </Button>
         </div>
+
+        {!loading && !error && (dailyState.data || weeklyState.data) && (
+          <div className="review-export-bar" aria-label="Obsidian 导出">
+            <Button
+              variant="text"
+              className="has-tooltip"
+              onClick={handleDownloadMd}
+              data-tooltip="下载带 YAML 属性头的 .md 文件"
+              data-tooltip-pos="bottom"
+            >
+              <DownloadSimple size={15} aria-hidden="true" />
+              下载 .md
+            </Button>
+            <Button
+              variant="text"
+              className="has-tooltip"
+              onClick={handleCopyMd}
+              data-tooltip="复制完整 Obsidian Markdown"
+              data-tooltip-pos="bottom"
+            >
+              <Copy size={15} aria-hidden="true" />
+              复制 MD
+            </Button>
+            <Button
+              variant="secondary"
+              className="has-tooltip"
+              onClick={handleOpenObsidian}
+              data-tooltip="通过 obsidian:// 协议直写本地仓库"
+              data-tooltip-pos="bottom"
+              data-tooltip-align="end"
+            >
+              <ArrowSquareOut size={15} aria-hidden="true" />
+              写入 Obsidian
+            </Button>
+          </div>
+        )}
       </div>
 
       {loading && <LoadingState label="正在读取复盘" />}

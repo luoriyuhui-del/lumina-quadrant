@@ -9,6 +9,7 @@ import {
   type FocusClock,
 } from '../app/focusSession'
 import { Button } from './Button'
+import { EyeCareNotice } from './EyeCareNotice'
 import { HoldToPause } from './HoldToPause'
 import { MagneticWrap } from './MagneticWrap'
 import { RotaryDial } from './RotaryDial'
@@ -406,6 +407,7 @@ export function FocusTimer({
                   ? '两分钟已经给了。不想继续也完全没关系。'
                   : `${clock.total / 60} 分钟走完了。`}
               </p>
+              <EyeCareNotice sessionKey={`${task.id}-${clock.total}-${clock.kind}`} />
               <div className="focus-timer__controls">
                 {clock.kind === 'warmup' ? (
                   <>

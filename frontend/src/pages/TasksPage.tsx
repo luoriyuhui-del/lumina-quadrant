@@ -14,8 +14,10 @@ import {
 } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import {
+  CalendarPlus,
   Funnel,
   Keyboard,
+  Leaf,
   ListBullets,
   Plus,
   SquaresFour,
@@ -23,6 +25,7 @@ import {
 import { useSearchParams } from 'react-router-dom'
 import { readFocus } from '../app/focusSession'
 import { todayInShanghai } from '../app/dates'
+import { buildTasksIcs, downloadTextFile } from '../app/exporters'
 import { api, ApiError } from '../api/client'
 import type { Quadrant, Task, TaskStatus } from '../api/types'
 import { useAsyncData } from '../app/useAsyncData'
@@ -120,6 +123,32 @@ export function TasksPage() {
   const { data, error, loading, reload, setData } = useAsyncData(loader, {
     cacheKey: `tasks:${status || 'all'}:${plannedDate || 'default'}`,
   })
+  const restLoader = useCallback(
+    (signal: AbortSignal) => api.restDay(todayKey, signal).catch(() => null),
+    [todayKey],
+  )
+  const restState = useAsyncData(restLoader, { cacheKey: `rest:${todayKey}` })
+  const isRestToday = Boolean(restState.data?.active)
+
+  function exportIcs() {
+    const ics = buildTasksIcs(tasks)
+    const scheduledCount = tasks.filter(
+      (task) =>
+        Boolean(task.plannedDate) &&
+        task.status !== 'CANCELLED' &&
+        task.status !== 'COMPLETED',
+    ).length
+    if (scheduledCount === 0) {
+      toast.info('当前无可导出的待办日程', '请先为未完成任务设置计划日期')
+      return
+    }
+    downloadTextFile(
+      `lumina-tasks-${todayKey}.ics`,
+      ics,
+      'text/calendar;charset=utf-8',
+    )
+    toast.success('已导出日历文件 (.ics)', `包含 ${scheduledCount} 项待办日程`)
+  }
 
   // 默认视图是「今天的工作台」：
   // 未完成 → 今天及更早（欠的账跑不掉）；已完成 → 只看今天的（历史成绩不占地方）
@@ -433,6 +462,26 @@ export function TasksPage() {
         description="先记一笔，再决定它落在哪个格子。"
         action={
           <>
+            {isRestToday && (
+              <span
+                className="rest-chip has-tooltip"
+                data-tooltip="今日已开启休整模式，按自己舒服的节奏来"
+                data-tooltip-pos="bottom"
+              >
+                <Leaf size={13} aria-hidden="true" />
+                今日休整中
+              </span>
+            )}
+            <Button
+              variant="text"
+              className="has-tooltip"
+              onClick={exportIcs}
+              data-tooltip="导出待办到系统日历（.ics）"
+              data-tooltip-pos="bottom"
+            >
+              <CalendarPlus size={15} aria-hidden="true" />
+              导出日历
+            </Button>
             {!focused && (
               <div
                 className={`view-switch view-switch--${viewMode}`}

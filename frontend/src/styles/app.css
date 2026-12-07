@@ -5456,7 +5456,7 @@ kbd {
 .ambient-glow--Q1 {
   background: radial-gradient(
     ellipse 65% 74% at 46% -24%,
-    color-mix(in oklab, var(--color-q1) 12%, transparent) 0%,
+    color-mix(in oklab, var(--q1) 12%, transparent) 0%,
     transparent 74%
   );
 }
@@ -5464,7 +5464,7 @@ kbd {
 .ambient-glow--Q2 {
   background: radial-gradient(
     ellipse 65% 74% at 50% -24%,
-    color-mix(in oklab, var(--color-q2) 13%, transparent) 0%,
+    color-mix(in oklab, var(--q2) 13%, transparent) 0%,
     transparent 74%
   );
 }
@@ -5472,7 +5472,7 @@ kbd {
 .ambient-glow--Q3 {
   background: radial-gradient(
     ellipse 65% 74% at 54% -24%,
-    color-mix(in oklab, var(--color-q3) 12%, transparent) 0%,
+    color-mix(in oklab, var(--q3) 12%, transparent) 0%,
     transparent 74%
   );
 }
@@ -5480,7 +5480,7 @@ kbd {
 .ambient-glow--Q4 {
   background: radial-gradient(
     ellipse 65% 74% at 50% -24%,
-    color-mix(in oklab, var(--color-q4) 11%, transparent) 0%,
+    color-mix(in oklab, var(--q4) 11%, transparent) 0%,
     transparent 74%
   );
 }
@@ -5531,4 +5531,416 @@ kbd {
 
 :root[data-motion='calm'] .ambient-glow {
   display: none !important;
+}
+
+/* ==========================================================================
+   Lumina Quadrant 2.1 · 行内正计时、20-20-20 护眼、休整日、黄金心流与导出
+   ========================================================================== */
+
+/* 行内任务正计时胶囊 */
+.task-elapsed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.task-elapsed--live {
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+  border: var(--rule-hair) solid color-mix(in oklab, var(--color-accent) 38%, transparent);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.task-elapsed__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  animation: lumina-elapsed-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes lumina-elapsed-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.75);
+  }
+}
+
+.task-elapsed__time {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.task-elapsed--summary {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-success) 11%, transparent);
+  color: var(--color-success);
+  font-weight: 500;
+}
+
+/* 20-20-20 护眼微提醒条 */
+.eyecare-notice {
+  width: 100%;
+  max-width: 440px;
+  margin: 14px auto 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  background: color-mix(in oklab, var(--color-success) 10%, var(--color-paper-2));
+  border: 1px solid color-mix(in oklab, var(--color-success) 34%, var(--color-rule));
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.eyecare-notice.is-done {
+  background: color-mix(in oklab, var(--color-success) 14%, var(--color-paper-2));
+}
+
+.eyecare-notice__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.eyecare-notice__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--color-success);
+}
+
+.eyecare-notice__skip {
+  border: none;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.eyecare-notice__skip:hover {
+  color: var(--color-ink);
+  background: color-mix(in oklab, var(--color-ink) 6%, transparent);
+}
+
+.eyecare-notice__text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-ink-2);
+}
+
+.eyecare-notice__track {
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-success) 18%, transparent);
+  overflow: hidden;
+}
+
+.eyecare-notice__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-success);
+  transition: width 220ms linear;
+}
+
+/* 今日休整模式 */
+.page-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rest-toggle-btn.is-active {
+  color: var(--color-success);
+  border-color: color-mix(in oklab, var(--color-success) 42%, var(--color-rule));
+  background: color-mix(in oklab, var(--color-success) 10%, var(--color-paper-2));
+}
+
+.rest-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-success);
+  background: color-mix(in oklab, var(--color-success) 12%, var(--color-paper-2));
+  border: 1px solid color-mix(in oklab, var(--color-success) 34%, var(--color-rule));
+}
+
+.rest-day-card {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  background: color-mix(in oklab, var(--color-success) 7%, var(--color-paper-2));
+  border: 1px solid color-mix(in oklab, var(--color-success) 28%, var(--color-rule));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rest-day-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rest-day-card__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--color-success);
+}
+
+.rest-day-card__reveal {
+  border: none;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rest-day-card__reveal:hover {
+  color: var(--color-ink);
+}
+
+.rest-day-card__note-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rest-day-card__input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border: 1px solid var(--color-rule-2);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-size: 13px;
+}
+
+.rest-day-card__input:focus {
+  outline: none;
+  border-color: color-mix(in oklab, var(--color-success) 60%, var(--color-rule-2));
+}
+
+/* 个人黄金心流窗口（统一编辑部卡片面板 + 2×2 卡片栅格） */
+.flow-window-panel {
+  padding: 16px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.flow-window__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.flow-window__insight {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--color-ink-2);
+  line-height: 1.45;
+}
+
+.flow-window__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--color-ai-bg);
+  border: 1px solid var(--color-ai-rule);
+  color: var(--color-ai);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.flow-window__locked {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--color-paper);
+  border: 1px solid var(--color-rule);
+}
+
+.flow-window__progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--color-muted);
+}
+
+.flow-window__progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-rule);
+  overflow: hidden;
+}
+
+.flow-window__progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-ai);
+  transition: width 360ms ease;
+}
+
+.flow-window__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .flow-window__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.flow-slot {
+  padding: 14px 16px;
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  border: 1px solid var(--color-rule);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 180ms ease, transform 180ms ease;
+}
+
+.flow-slot:hover {
+  border-color: var(--color-rule-2);
+}
+
+.flow-slot.is-best {
+  border-color: color-mix(in oklab, var(--color-accent) 46%, var(--color-rule));
+  background: color-mix(in oklab, var(--color-accent) 6%, var(--color-paper));
+}
+
+.flow-slot__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.flow-slot__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.flow-slot__tag {
+  font-style: normal;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+  color: var(--color-accent);
+}
+
+.flow-slot__range {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.flow-slot__track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--color-rule);
+  overflow: hidden;
+}
+
+.flow-slot__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-muted);
+}
+
+.flow-slot.is-best .flow-slot__fill {
+  background: var(--color-accent);
+}
+
+.flow-slot__meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+/* 热力图休整日特殊格 */
+.heatmap__cell--rest {
+  background: color-mix(in oklab, var(--color-success) 38%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-success) 68%, transparent);
+}
+
+.heatmap__rest-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 10px;
+  font-size: 11.5px;
+  color: var(--color-muted);
+}
+
+/* 复盘 Obsidian 导出条 */
+.review-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.review-export-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+:root[data-motion='calm'] .task-elapsed__dot {
+  animation: none !important;
 }

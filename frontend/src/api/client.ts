@@ -6,6 +6,7 @@ import type {
   FocusSessionInput,
   MoveTaskInput,
   Quadrant,
+  RestDay,
   Review,
   ReviewDraftResult,
   ReviewInput,
@@ -356,6 +357,17 @@ export const api = {
     }),
   trends: (days: number, signal?: AbortSignal) =>
     request<Trends>(`/api/statistics/trends?days=${days}`, { signal }),
+  restDay: (date: string, signal?: AbortSignal) =>
+    request<RestDay>(`/api/rest-days/${date}`, { signal }),
+  enableRestDay: (date: string, note?: string | null) =>
+    request<RestDay>(`/api/rest-days/${date}`, {
+      method: 'PUT',
+      body: JSON.stringify({ note: note ?? null }),
+    }),
+  disableRestDay: (date: string) =>
+    request<RestDay>(`/api/rest-days/${date}`, {
+      method: 'DELETE',
+    }),
   aiStatus: (signal?: AbortSignal) =>
     request<AiStatus>('/api/ai/status', { signal }),
   aiCaptureParse: (input: string, signal?: AbortSignal) =>

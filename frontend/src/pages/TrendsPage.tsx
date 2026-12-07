@@ -8,6 +8,7 @@ import { PageHeader } from '../components/PageHeader'
 import { ErrorState, LoadingState } from '../components/AsyncState'
 import { Button } from '../components/Button'
 import { ContributionHeatmap } from '../components/ContributionHeatmap'
+import { FlowWindowCard } from '../components/FlowWindowCard'
 import { HorizontalScrollStrip } from '../components/HorizontalScrollStrip'
 
 const ALLOWED_WINDOWS = [7, 30, 90] as const
@@ -137,6 +138,8 @@ export function TrendsPage() {
               />
             )}
           </section>
+
+          <FlowWindowCard profile={data.flowProfile} />
 
           <section className="chart-section" aria-labelledby="quadrant-dist-title">
             <h2 id="quadrant-dist-title">四象限完成分布（近 {days} 天）</h2>

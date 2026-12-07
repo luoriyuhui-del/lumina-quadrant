@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Plus } from '@phosphor-icons/react'
+import { Leaf, Plus } from '@phosphor-icons/react'
 import { api } from '../api/client'
-import type { Review, Task, TodayTasks, Trends } from '../api/types'
+import type { RestDay, Review, Task, TodayTasks, Trends } from '../api/types'
 import { useAsyncData } from '../app/useAsyncData'
 import { setAmbientTone } from '../app/ambient'
+import { toast } from '../app/toast'
 import { shiftDate, todayInShanghai } from '../app/dates'
 import { quadrantPriority, quadrantTitles } from '../app/quadrants'
 import { Button } from '../components/Button'
@@ -21,6 +22,7 @@ interface TodayBundle {
   all: Task[]
   trends: Trends | null
   review: Review | null
+  restDay: RestDay | null
 }
 
 function isOpen(task: Task) {
@@ -56,13 +58,15 @@ export function TodayPage() {
   const todayKey = todayInShanghai()
   const loader = useCallback(
     async (signal: AbortSignal): Promise<TodayBundle> => {
-      const [today, all, trends, review] = await Promise.all([
+      const todayDate = todayInShanghai()
+      const [today, all, trends, review, restDay] = await Promise.all([
         api.today(signal),
         api.tasks({}, signal),
         api.trends(7, signal).catch(() => null),
-        api.review(shiftDate(todayInShanghai(), -1), signal).catch(() => null),
+        api.review(shiftDate(todayDate, -1), signal).catch(() => null),
+        api.restDay(todayDate, signal).catch(() => null),
       ])
-      return { today, all, trends, review }
+      return { today, all, trends, review, restDay }
     },
     [],
   )
@@ -72,6 +76,51 @@ export function TodayPage() {
   const [creating, setCreating] = useState(false)
   const [skipped, setSkipped] = useState<number[]>([])
   const [focusTask, setFocusTask] = useState<Task | null>(null)
+  const [restBusy, setRestBusy] = useState(false)
+  const [showOverdueInRest, setShowOverdueInRest] = useState(false)
+  const [restNoteDraft, setRestNoteDraft] = useState<string | null>(null)
+  const isRestDay = Boolean(data?.restDay?.active)
+  const restNoteValue = restNoteDraft ?? data?.restDay?.note ?? ''
+
+  async function toggleRestDay() {
+    if (restBusy) return
+    setRestBusy(true)
+    try {
+      if (isRestDay) {
+        await api.disableRestDay(todayKey)
+        setRestNoteDraft(null)
+        toast.info('已结束今日休整', '恢复正常推进节奏')
+      } else {
+        await api.enableRestDay(
+          todayKey,
+          restNoteValue.trim() || '护眼休息，放松充电',
+        )
+        setRestNoteDraft(null)
+        setShowOverdueInRest(false)
+        toast.success('已开启今日休整模式', '逾期红字已柔和收起，安心休息吧')
+      }
+      reload()
+    } catch {
+      toast.error('休整状态更新失败', '请稍后重试')
+    } finally {
+      setRestBusy(false)
+    }
+  }
+
+  async function saveRestNote() {
+    if (restBusy || !isRestDay) return
+    setRestBusy(true)
+    try {
+      await api.enableRestDay(todayKey, restNoteValue)
+      setRestNoteDraft(null)
+      toast.success('已保存休整备注')
+      reload()
+    } catch {
+      toast.error('备注保存失败')
+    } finally {
+      setRestBusy(false)
+    }
+  }
 
   const candidates = useMemo(
     () => (data ? pickCandidates(data.today, data.all) : []),
@@ -83,9 +132,11 @@ export function TodayPage() {
     null
 
   useEffect(() => {
-    setAmbientTone(focusTask?.quadrant ?? nextTask?.quadrant ?? 'neutral')
+    setAmbientTone(
+      isRestDay ? 'Q4' : (focusTask?.quadrant ?? nextTask?.quadrant ?? 'neutral'),
+    )
     return () => setAmbientTone('neutral')
-  }, [focusTask?.quadrant, nextTask?.quadrant])
+  }, [isRestDay, focusTask?.quadrant, nextTask?.quadrant])
 
   function swap() {
     if (!nextTask) return
@@ -108,13 +159,20 @@ export function TodayPage() {
     data && data.today.completedToday.length > 0
       ? { key: 'done', title: '已完成', tasks: data.today.completedToday }
       : { key: 'recent', title: '最近完成', tasks: recentDone }
+  const overdueTasks = data
+    ? data.today.overdue.filter((task) => task.id !== focusId)
+    : []
   const groups = data
     ? [
-        {
-          key: 'overdue',
-          title: '逾期',
-          tasks: data.today.overdue.filter((task) => task.id !== focusId),
-        },
+        ...(!isRestDay || showOverdueInRest
+          ? [
+              {
+                key: 'overdue',
+                title: '逾期',
+                tasks: overdueTasks,
+              },
+            ]
+          : []),
         {
           key: 'today',
           title: '今天',
@@ -127,13 +185,28 @@ export function TodayPage() {
   return (
     <>
       <PageHeader
-        title="今天，先做重要的事。"
-        description="逾期、今日执行和已完成，按实际进度排列。"
+        title={isRestDay ? '今日休整中。' : '今天，先做重要的事。'}
+        description={
+          isRestDay
+            ? '逾期提醒已暂缓，安心休息。'
+            : '逾期、今日执行和已完成，按实际进度排列。'
+        }
         action={
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            <Plus size={20} aria-hidden="true" />
-            新建任务
-          </Button>
+          <div className="page-header__actions">
+            <Button
+              variant={isRestDay ? 'secondary' : 'text'}
+              className={`rest-toggle-btn${isRestDay ? ' is-active' : ''}`}
+              loading={restBusy}
+              onClick={toggleRestDay}
+            >
+              <Leaf size={15} aria-hidden="true" />
+              {isRestDay ? '结束休整' : '今日休整'}
+            </Button>
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              <Plus size={20} aria-hidden="true" />
+              新建任务
+            </Button>
+          </div>
         }
       />
       {loading && <LoadingState label="正在整理今日任务" />}
@@ -141,6 +214,50 @@ export function TodayPage() {
       {data && (
         <div className="today-layout">
           <div className="today-main">
+            {isRestDay && (
+              <section className="rest-day-card" aria-label="今日休整">
+                <div className="rest-day-card__head">
+                  <span className="rest-day-card__badge">
+                    <Leaf size={14} aria-hidden="true" />
+                    休整模式
+                  </span>
+                  {overdueTasks.length > 0 && (
+                    <button
+                      type="button"
+                      className="rest-day-card__reveal"
+                      onClick={() => setShowOverdueInRest((open) => !open)}
+                    >
+                      {showOverdueInRest
+                        ? '收起逾期'
+                        : `已暂缓 ${overdueTasks.length} 项逾期 · 查看`}
+                    </button>
+                  )}
+                </div>
+                <div className="rest-day-card__note-row">
+                  <input
+                    type="text"
+                    className="rest-day-card__input"
+                    value={restNoteValue}
+                    maxLength={255}
+                    placeholder="休整备注（可选）"
+                    onChange={(event) => setRestNoteDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault()
+                        void saveRestNote()
+                      }
+                    }}
+                  />
+                  <Button
+                    variant="secondary"
+                    loading={restBusy}
+                    onClick={saveRestNote}
+                  >
+                    保存
+                  </Button>
+                </div>
+              </section>
+            )}
             {nextTask ? (
               <NextUp
                 task={nextTask}

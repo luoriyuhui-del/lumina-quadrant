@@ -110,6 +110,14 @@
           </view>
         </view>
 
+        <!-- 离线待同步纸页条（仅存在离线速记时出现） -->
+        <view v-if="offlineCount > 0" class="offline-strip ai-card">
+          <text class="offline-strip__text">{{ offlineCount }} 条离线速记待入格</text>
+          <text class="offline-strip__btn tap-scale" @tap="flushOfflineNow">
+            {{ flushingOffline ? '同步中…' : '立即同步' }}
+          </text>
+        </view>
+
         <!-- AI 晨间减法简报（纸页眉批风格） -->
         <MorningBriefingCard
           :date="todayKey"
@@ -267,14 +275,25 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { onPageScroll, onShow } from '@dcloudio/uni-app'
+import { computed, onUnmounted, ref } from 'vue'
+import { onHide, onPageScroll, onShow } from '@dcloudio/uni-app'
+import { ApiError, isMpNetworkError } from '@/api/http'
 import { luminaApi } from '@/api/lumina'
 import type { MorningBriefing, Task } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useTaskStore } from '@/stores/tasks'
 import { useUiStore } from '@/stores/ui'
 import { formatCnDate, todayInShanghai } from '@/utils/dates'
+import {
+  flushMpOfflineOutbox,
+  listMpOfflineTasks,
+  subscribeMpOutbox,
+} from '@/utils/offlineOutbox'
+import {
+  startMpRealtimeSync,
+  stopMpRealtimeSync,
+  subscribeMpSyncRefresh,
+} from '@/utils/realtimeSync'
 import AmbientGlow from '@/components/AmbientGlow.vue'
 import SecondFloorContainer from '@/components/SecondFloorContainer.vue'
 import FanCardDeck from '@/components/FanCardDeck.vue'
@@ -297,6 +316,35 @@ const restBusy = ref(false)
 const showOverdueInRest = ref(false)
 const morningBriefing = ref<MorningBriefing | null>(null)
 const secondFloorRef = ref<InstanceType<typeof SecondFloorContainer> | null>(null)
+const offlineCount = ref(0)
+const flushingOffline = ref(false)
+let unsubSync: (() => void) | null = null
+let unsubOutbox: (() => void) | null = null
+
+function refreshOfflineCount() {
+  offlineCount.value = listMpOfflineTasks(auth.user?.id).length
+}
+
+async function flushOfflineNow() {
+  const uid = auth.user?.id
+  if (!uid || flushingOffline.value) return
+  flushingOffline.value = true
+  try {
+    const res = await flushMpOfflineOutbox(
+      uid,
+      (payload) => luminaApi.createTask(payload),
+      isMpNetworkError,
+      (reason) => reason instanceof ApiError && reason.status === 401,
+    )
+    refreshOfflineCount()
+    if (res.synced > 0) {
+      uni.showToast({ title: `已同步 ${res.synced} 条离线速记`, icon: 'none' })
+      await load()
+    }
+  } finally {
+    flushingOffline.value = false
+  }
+}
 
 onPageScroll((e) => {
   pageScrollTop.value = e.scrollTop
@@ -312,6 +360,10 @@ function goReview() {
 async function load() {
   const ok = await auth.ensureAuthenticated()
   if (!ok) return
+  refreshOfflineCount()
+  if (auth.user?.id) {
+    startMpRealtimeSync(auth.user.id)
+  }
   await taskStore.refreshAll()
   luminaApi
     .trends(7)
@@ -362,7 +414,34 @@ async function toggleRestDay() {
 }
 
 onShow(() => {
-  void load()
+  void load().then(() => {
+    if (offlineCount.value > 0) {
+      void flushOfflineNow()
+    }
+  })
+  if (!unsubSync) {
+    unsubSync = subscribeMpSyncRefresh(() => {
+      void load()
+    })
+  }
+  if (!unsubOutbox) {
+    unsubOutbox = subscribeMpOutbox(refreshOfflineCount)
+  }
+})
+
+onHide(() => {
+  unsubSync?.()
+  unsubSync = null
+  unsubOutbox?.()
+  unsubOutbox = null
+})
+
+onUnmounted(() => {
+  unsubSync?.()
+  unsubSync = null
+  unsubOutbox?.()
+  unsubOutbox = null
+  stopMpRealtimeSync()
 })
 
 const overdueList = computed(() => taskStore.todayData?.overdue ?? [])
@@ -607,6 +686,28 @@ function openFocus(task: Task) {
   font-size: 11.5px;
   font-weight: 700;
   color: var(--danger);
+}
+
+.offline-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 13px;
+  margin-bottom: 10px;
+}
+
+.offline-strip__text {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.offline-strip__btn {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ai-accent);
+  cursor: pointer;
 }
 
 /* 焦点主卡（整页唯一主角） */

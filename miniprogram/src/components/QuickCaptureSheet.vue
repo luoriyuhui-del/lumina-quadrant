@@ -194,10 +194,13 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { isMpNetworkError } from '@/api/http'
 import { luminaApi } from '@/api/lumina'
 import type { CreateTaskPayload, ParsedTaskDraft, Quadrant } from '@/api/types'
+import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { QUADRANT_FLAGS, QUADRANT_META, todayInShanghai } from '@/utils/dates'
+import { enqueueMpOfflineTask } from '@/utils/offlineOutbox'
 import VoiceWaveform from '@/components/VoiceWaveform.vue'
 
 const SAMPLE_VOICE_TEXT =
@@ -207,6 +210,7 @@ const emit = defineEmits<{
   saved: []
 }>()
 
+const auth = useAuthStore()
 const ui = useUiStore()
 const mode = ref<'quick' | 'ai'>('quick')
 const quickTitle = ref('')
@@ -732,20 +736,42 @@ async function submitQuick() {
     return
   }
   busy.value = true
+  const payload: CreateTaskPayload = {
+    title,
+    notes: null,
+    firstStep: quickStep.value.trim() || null,
+    ...QUADRANT_FLAGS[selectedQuadrant.value],
+    plannedDate: todayInShanghai(),
+  }
+  const queueOffline = () => {
+    const uid = auth.user?.id
+    if (!uid) return false
+    enqueueMpOfflineTask(uid, payload)
+    quickTitle.value = ''
+    quickStep.value = ''
+    uni.showToast({ title: '已暂存离线队列，联网自动入格', icon: 'none' })
+    close()
+    return true
+  }
+
+  /* #ifdef H5 */
+  if (typeof navigator !== 'undefined' && navigator.onLine === false && queueOffline()) {
+    busy.value = false
+    return
+  }
+  /* #endif */
+
   try {
-    await luminaApi.createTask({
-      title,
-      notes: null,
-      firstStep: quickStep.value.trim() || null,
-      ...QUADRANT_FLAGS[selectedQuadrant.value],
-      plannedDate: todayInShanghai(),
-    })
+    await luminaApi.createTask(payload)
     quickTitle.value = ''
     quickStep.value = ''
     uni.showToast({ title: `已放入 ${selectedQuadrant.value}`, icon: 'none' })
     emit('saved')
     close()
   } catch (err) {
+    if (isMpNetworkError(err) && queueOffline()) {
+      return
+    }
     uni.showToast({ title: err instanceof Error ? err.message : '创建失败', icon: 'none' })
   } finally {
     busy.value = false

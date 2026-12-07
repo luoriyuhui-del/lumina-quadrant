@@ -1,5 +1,13 @@
 export const TOKEN_STORAGE_KEY = 'lumina_mp_token'
 
+let cachedClientId: string | null = null
+
+export function getMpClientId(): string {
+  if (cachedClientId) return cachedClientId
+  cachedClientId = `mp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  return cachedClientId
+}
+
 export class ApiError extends Error {
   status: number
   code: string
@@ -9,6 +17,13 @@ export class ApiError extends Error {
     this.status = status
     this.code = code
   }
+}
+
+export function isMpNetworkError(reason: unknown): boolean {
+  if (reason instanceof ApiError) {
+    return reason.status === 0 || reason.code === 'NETWORK_ERROR'
+  }
+  return reason instanceof TypeError
 }
 
 export function apiBaseUrl(): string {
@@ -53,12 +68,16 @@ export function request<T>(
   } = {},
 ): Promise<T> {
   const token = getToken()
+  const method = (options.method ?? 'GET').toUpperCase()
   const headers: Record<string, string> = {}
   if (options.data !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
   if (token) {
     headers.Authorization = `Bearer ${token}`
+  }
+  if (method !== 'GET') {
+    headers['X-Lumina-Client-Id'] = getMpClientId()
   }
 
   return new Promise<T>((resolve, reject) => {

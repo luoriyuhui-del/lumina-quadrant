@@ -84,13 +84,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { computed, onUnmounted, ref } from 'vue'
+import { onHide, onShow } from '@dcloudio/uni-app'
 import type { Quadrant, Task } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useTaskStore } from '@/stores/tasks'
 import { useUiStore } from '@/stores/ui'
 import { QUADRANT_META } from '@/utils/dates'
+import { startMpRealtimeSync, subscribeMpSyncRefresh } from '@/utils/realtimeSync'
 import TopNavBar from '@/components/TopNavBar.vue'
 import AmbientGlow from '@/components/AmbientGlow.vue'
 import CustomTabBar from '@/components/CustomTabBar.vue'
@@ -110,14 +111,32 @@ const statusTabs = [
   { key: 'ALL', label: '全部状态' },
 ] as const
 
+let unsubSync: (() => void) | null = null
+
 async function load() {
   const ok = await auth.ensureAuthenticated()
   if (!ok) return
+  if (auth.user?.id) startMpRealtimeSync(auth.user.id)
   await taskStore.refreshAll()
 }
 
 onShow(() => {
   void load()
+  if (!unsubSync) {
+    unsubSync = subscribeMpSyncRefresh(() => {
+      void load()
+    })
+  }
+})
+
+onHide(() => {
+  unsubSync?.()
+  unsubSync = null
+})
+
+onUnmounted(() => {
+  unsubSync?.()
+  unsubSync = null
 })
 
 const activeTasks = computed(() =>

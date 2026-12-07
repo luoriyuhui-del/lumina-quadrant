@@ -41,6 +41,47 @@
         </view>
       </view>
 
+      <!-- 个人黄金心流窗口 Bento 卡 -->
+      <view v-if="flowProfile" class="bento-card panel-card flow-card">
+        <view class="panel-card__head">
+          <text class="panel-card__title">个人黄金心流窗口</text>
+          <text v-if="flowProfile.unlocked && flowProfile.bestWindowLabel" class="flow-best-chip">
+            {{ flowProfile.bestWindowLabel }}
+          </text>
+          <text v-else class="panel-card__sub num">
+            {{ flowProfile.sampleCount }} / {{ flowProfile.requiredSamples }} 条
+          </text>
+        </view>
+        <text class="flow-insight">{{ flowProfile.insight }}</text>
+        <view v-if="!flowProfile.unlocked" class="flow-lock-track">
+          <view class="flow-lock-fill" :style="{ width: `${flowUnlockPct}%` }" />
+        </view>
+        <view v-else class="flow-slots">
+          <view
+            v-for="slot in flowProfile.slots"
+            :key="slot.key"
+            class="flow-slot"
+            :class="{ 'is-best': slot.key === flowProfile.bestWindowKey }"
+          >
+            <view class="flow-slot__row">
+              <text class="flow-slot__name">
+                {{ slot.label }}
+                <text v-if="slot.key === flowProfile.bestWindowKey" class="flow-slot__badge">
+                  黄金档
+                </text>
+              </text>
+              <text class="flow-slot__range num">{{ slot.rangeLabel }}</text>
+            </view>
+            <view class="flow-slot__track">
+              <view class="flow-slot__fill" :style="{ width: `${flowSlotPct(slot.score)}%` }" />
+            </view>
+            <text class="flow-slot__meta num">
+              完成 {{ slot.completedCount }} 项 · 专注 {{ slot.focusMinutes }} 分钟
+            </text>
+          </view>
+        </view>
+      </view>
+
       <!-- 四象限完成分布 Bento 卡 -->
       <view class="bento-card panel-card">
         <view class="panel-card__head">
@@ -93,10 +134,12 @@
             v-for="cell in heatCells"
             :key="cell.date"
             class="heat-cell"
-            :class="`heat-cell--l${cell.level}`"
+            :class="cell.restDay ? 'heat-cell--rest' : `heat-cell--l${cell.level}`"
           />
         </view>
         <view class="heat-legend">
+          <view class="heat-dot heat-cell--rest" />
+          <text class="heat-rest-label">休整日</text>
           <text>少</text>
           <view v-for="lv in [0, 1, 2, 3, 4]" :key="lv" class="heat-dot" :class="`heat-cell--l${lv}`" />
           <text>多</text>
@@ -216,12 +259,31 @@ function barHeight(count: number): number {
   return Math.max(14, Math.round((count / maxDaily.value) * 100))
 }
 
+const flowProfile = computed(() => trendData.value?.flowProfile ?? null)
+const flowUnlockPct = computed(() => {
+  if (!flowProfile.value) return 0
+  return Math.min(
+    100,
+    Math.round(
+      (flowProfile.value.sampleCount / Math.max(1, flowProfile.value.requiredSamples)) * 100,
+    ),
+  )
+})
+const maxFlowScore = computed(() =>
+  Math.max(1, ...(flowProfile.value?.slots.map((s) => s.score) ?? [1])),
+)
+function flowSlotPct(score: number): number {
+  if (score <= 0) return 0
+  return Math.max(8, Math.round((score / maxFlowScore.value) * 100))
+}
+
 const heatCells = computed(() => {
   const src = heatData.value?.items ?? []
   const recent = src.slice(Math.max(0, src.length - 112))
   return recent.map((day) => ({
     date: day.date,
     count: day.completedCount,
+    restDay: Boolean(day.restDay),
     level: Math.min(4, day.completedCount),
   }))
 })
@@ -433,6 +495,101 @@ const activeHeatDays = computed(
 .heat-cell--l2 { background: rgba(59, 111, 245, 0.52); }
 .heat-cell--l3 { background: rgba(59, 111, 245, 0.76); }
 .heat-cell--l4 { background: var(--brand); }
+.heat-cell--rest {
+  background: rgba(16, 185, 129, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.72);
+}
+
+.heat-rest-label {
+  margin-right: 8px;
+}
+
+.flow-best-chip {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--ai-surface);
+  color: var(--ai-accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.flow-insight {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.flow-lock-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.flow-lock-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ai-accent);
+}
+
+.flow-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.flow-slot {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.flow-slot.is-best {
+  background: var(--brand-soft);
+}
+
+.flow-slot__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.flow-slot__name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.flow-slot__badge {
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  color: #ffffff;
+  font-size: 10px;
+}
+
+.flow-slot__range,
+.flow-slot__meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.flow-slot__track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+
+.flow-slot__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand);
+}
 
 .heat-legend {
   display: flex;

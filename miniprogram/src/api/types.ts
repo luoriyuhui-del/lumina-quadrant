@@ -94,10 +94,38 @@ export interface WeeklyReview {
   statistics: WeeklyStatistics
 }
 
+export interface RestDay {
+  date: string
+  active: boolean
+  note: string | null
+  createdAt: string | null
+}
+
+export interface FlowWindowSlot {
+  key: string
+  label: string
+  rangeLabel: string
+  focusMinutes: number
+  completedCount: number
+  q2CompletedCount: number
+  score: number
+}
+
+export interface FlowWindowProfile {
+  unlocked: boolean
+  sampleCount: number
+  requiredSamples: number
+  bestWindowKey: string | null
+  bestWindowLabel: string | null
+  insight: string
+  slots: FlowWindowSlot[]
+}
+
 export interface TrendDay extends DailyStatistics {
   date: string
   importantCompletionRatio: number | null
   reviewed: boolean
+  restDay?: boolean
 }
 
 export interface Trends {
@@ -106,6 +134,7 @@ export interface Trends {
   endDate: string
   totalFocusMinutes?: number
   quadrantBreakdown?: Record<Quadrant, number>
+  flowProfile?: FlowWindowProfile | null
   items: TrendDay[]
 }
 

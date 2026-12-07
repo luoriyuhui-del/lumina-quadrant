@@ -7,6 +7,7 @@ import type {
   CreateTaskPayload,
   DailyReview,
   Quadrant,
+  RestDay,
   Task,
   TodayTasks,
   Trends,
@@ -86,6 +87,15 @@ export const luminaApi = {
     }),
 
   trends: (days: number) => request<Trends>(`/api/statistics/trends?days=${days}`),
+
+  restDay: (date: string) => request<RestDay>(`/api/rest-days/${date}`),
+  enableRestDay: (date: string, note?: string | null) =>
+    request<RestDay>(`/api/rest-days/${date}`, {
+      method: 'PUT',
+      data: { note: note ?? null },
+    }),
+  disableRestDay: (date: string) =>
+    request<RestDay>(`/api/rest-days/${date}`, { method: 'DELETE' }),
 
   aiStatus: () => request<AiStatus>('/api/ai/status'),
   aiCaptureParse: (input: string) =>

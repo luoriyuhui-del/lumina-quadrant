@@ -53,6 +53,32 @@
         </view>
       </view>
 
+      <!-- 20-20-20 护眼微提醒（专注完成后温和呈现，不阻断任何操作） -->
+      <view
+        v-if="phase === 'done' && !eyeCareDismissed"
+        class="eyecare-card"
+        :class="{ 'is-done': eyeCareRemaining <= 0 }"
+      >
+        <view class="eyecare-card__head">
+          <text class="eyecare-card__title">
+            {{ eyeCareRemaining <= 0 ? '✓ 护眼远眺已完成' : '🌿 20-20-20 护眼时刻' }}
+          </text>
+          <text class="eyecare-card__skip" @tap="eyeCareDismissed = true">
+            {{ eyeCareRemaining <= 0 ? '收起' : '我已放松' }}
+          </text>
+        </view>
+        <text class="eyecare-card__text">
+          {{
+            eyeCareRemaining <= 0
+              ? '双目已放松，喝口温水再决定下一步吧。'
+              : `抬头眺望 6 米外远方 ${eyeCareRemaining} 秒，轻轻眨眨眼缓解眼压。`
+          }}
+        </text>
+        <view v-if="eyeCareRemaining > 0" class="eyecare-card__track">
+          <view class="eyecare-card__fill" :style="{ width: `${eyeCarePct}%` }" />
+        </view>
+      </view>
+
       <!-- 底部大触控操作区 -->
       <view class="focus-actions">
         <button
@@ -143,9 +169,40 @@ const totalSeconds = ref(presets[0].minutes * 60)
 const remainingSeconds = ref(presets[0].minutes * 60)
 const phase = ref<'idle' | 'running' | 'paused' | 'done'>('idle')
 const finishing = ref(false)
+const eyeCareRemaining = ref(20)
+const eyeCareDismissed = ref(false)
+let eyeCareEndAtMs: number | null = null
+let eyeCareHandle: ReturnType<typeof setInterval> | null = null
 let timerHandle: ReturnType<typeof setInterval> | null = null
 let endAtMs: number | null = null
 let sessionLogged = false
+
+const eyeCarePct = computed(() =>
+  Math.min(100, Math.round(((20 - eyeCareRemaining.value) / 20) * 100)),
+)
+
+function stopEyeCare() {
+  if (eyeCareHandle !== null) {
+    clearInterval(eyeCareHandle)
+    eyeCareHandle = null
+  }
+  eyeCareEndAtMs = null
+}
+
+function startEyeCare() {
+  stopEyeCare()
+  eyeCareDismissed.value = false
+  eyeCareRemaining.value = 20
+  eyeCareEndAtMs = Date.now() + 20_000
+  eyeCareHandle = setInterval(() => {
+    if (eyeCareEndAtMs === null) return
+    const left = Math.max(0, Math.ceil((eyeCareEndAtMs - Date.now()) / 1000))
+    eyeCareRemaining.value = left
+    if (left <= 0) {
+      stopEyeCare()
+    }
+  }, 250)
+}
 
 /** 按绝对截止时间反算剩余秒数，彻底免疫浏览器最小化/后台切页导致的定时器冻结与漂移 */
 function remainingOf(deadlineMs: number): number {
@@ -251,6 +308,7 @@ onShow(() => {
 
 onUnmounted(() => {
   clearTimer()
+  stopEyeCare()
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', handleVisibilityChange)
   }
@@ -293,6 +351,7 @@ function syncRemaining() {
     clearTimer()
     phase.value = 'done'
     clearPersistedClock()
+    startEyeCare()
     void logSession(totalSeconds.value, true)
     return
   }
@@ -326,6 +385,7 @@ function setCustomMinutes(minutes: number) {
 }
 
 function startTimer() {
+  stopEyeCare()
   sessionLogged = false
   remainingSeconds.value = totalSeconds.value
   endAtMs = Date.now() + totalSeconds.value * 1000
@@ -347,6 +407,7 @@ function resumeTimer() {
   if (remainingSeconds.value <= 0) {
     phase.value = 'done'
     clearPersistedClock()
+    startEyeCare()
     void logSession(totalSeconds.value, true)
     return
   }
@@ -574,5 +635,56 @@ function goBack() {
   width: 100%;
   min-height: 48px;
   font-size: 15px;
+}
+
+.eyecare-card {
+  width: 100%;
+  padding: 13px 15px;
+  border-radius: 16px;
+  background: var(--success-soft);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.eyecare-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.eyecare-card__title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--success);
+}
+
+.eyecare-card__skip {
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.eyecare-card__text {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.eyecare-card__track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.18);
+  overflow: hidden;
+}
+
+.eyecare-card__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--success);
+  transition: width 220ms linear;
 }
 </style>

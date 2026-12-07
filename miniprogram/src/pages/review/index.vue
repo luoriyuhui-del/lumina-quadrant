@@ -234,6 +234,18 @@
       >
         {{ mode === 'daily' ? '立即保存今日复盘' : '立即保存本周复盘' }}
       </MorphBtn>
+
+      <!-- Obsidian Markdown 数据主权导出 -->
+      <view class="export-row">
+        <button class="pill-btn pill-btn--soft export-btn tap-scale" @tap="copyObsidianMd">
+          复制 Markdown
+        </button>
+        <!-- #ifdef H5 -->
+        <button class="pill-btn pill-btn--soft export-btn tap-scale" @tap="downloadObsidianMd">
+          下载 .md
+        </button>
+        <!-- #endif -->
+      </view>
     </view>
 
     <CustomTabBar current="review" />
@@ -264,6 +276,11 @@ import {
   weekStartOf,
 } from '@/utils/dates'
 import { debounce, formatClockTime, throttle } from '@/utils/timing'
+import {
+  buildDailyReviewMd,
+  buildWeeklyReviewMd,
+  downloadMdInH5,
+} from '@/utils/exporters'
 import TopNavBar from '@/components/TopNavBar.vue'
 import AmbientGlow from '@/components/AmbientGlow.vue'
 import FanCardDeck from '@/components/FanCardDeck.vue'
@@ -285,6 +302,7 @@ const lastSavedAt = ref('')
 const historyOpen = ref(false)
 const historyLoading = ref(false)
 const recentReviews = ref<DailyReview[]>([])
+const isDateRestDay = ref(false)
 
 const formValues = reactive<Record<string, string>>({
   wentWell: '',
@@ -420,8 +438,12 @@ async function load() {
   resetStreamState()
   autoSaveState.value = 'idle'
   if (mode.value === 'daily') {
-    const res = await luminaApi.dailyReview(date.value)
+    const [res, rest] = await Promise.all([
+      luminaApi.dailyReview(date.value),
+      luminaApi.restDay(date.value).catch(() => null),
+    ])
     dailyData.value = res
+    isDateRestDay.value = Boolean(rest?.active)
     formValues.wentWell = res.wentWell ?? ''
     formValues.obstacles = res.obstacles ?? ''
     formValues.tomorrowImprovement = res.tomorrowImprovement ?? ''
@@ -487,6 +509,54 @@ function jumpToReviewDate(item: DailyReview) {
   date.value = item.date
   historyOpen.value = false
   void load()
+}
+
+function buildCurrentMd(): { filename: string; content: string } | null {
+  if (mode.value === 'daily' && dailyData.value) {
+    return {
+      filename: `${date.value}-Lumina每日复盘.md`,
+      content: buildDailyReviewMd(
+        {
+          ...dailyData.value,
+          wentWell: formValues.wentWell,
+          obstacles: formValues.obstacles,
+          tomorrowImprovement: formValues.tomorrowImprovement,
+        },
+        isDateRestDay.value,
+      ),
+    }
+  }
+  if (mode.value === 'weekly' && weeklyData.value) {
+    return {
+      filename: `${weekStart.value}-Lumina每周复盘.md`,
+      content: buildWeeklyReviewMd({
+        ...weeklyData.value,
+        highlights: formValues.highlights,
+        blockers: formValues.blockers,
+        nextWeekFocus: formValues.nextWeekFocus,
+      }),
+    }
+  }
+  return null
+}
+
+function copyObsidianMd() {
+  const payload = buildCurrentMd()
+  if (!payload) return
+  uni.setClipboardData({
+    data: payload.content,
+    success: () => {
+      uni.showToast({ title: '已复制 Obsidian Markdown', icon: 'none' })
+    },
+  })
+}
+
+function downloadObsidianMd() {
+  const payload = buildCurrentMd()
+  if (!payload) return
+  if (downloadMdInH5(payload.filename, payload.content)) {
+    uni.showToast({ title: '已开始下载 .md 文件', icon: 'none' })
+  }
 }
 
 async function startStream() {
@@ -1040,5 +1110,18 @@ const handleManualSave = throttle(() => {
 .history-card__go {
   color: var(--brand);
   font-weight: 600;
+}
+
+.export-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.export-btn {
+  flex: 1;
+  min-height: 40px;
+  font-size: 13px;
 }
 </style>

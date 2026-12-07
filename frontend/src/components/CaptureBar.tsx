@@ -13,8 +13,10 @@ import {
   Sparkle,
   StopCircle,
 } from '@phosphor-icons/react'
-import { api, ApiError } from '../api/client'
+import { api, ApiError, isNetworkError } from '../api/client'
+import { useOptionalAuth } from '../app/auth-context'
 import { todayInShanghai } from '../app/dates'
+import { enqueueOfflineTask } from '../app/offlineOutbox'
 import { toast } from '../app/toast'
 import {
   detectVoiceSupport,
@@ -52,6 +54,7 @@ export function CaptureBar({
   onCreated: (task?: Task) => void
   inputRef?: RefObject<HTMLInputElement | null>
 }) {
+  const auth = useOptionalAuth()
   const [title, setTitle] = useState('')
   const [quadrant, setQuadrant] = useState<Quadrant>(defaultQuadrant)
   const [aiMode, setAiMode] = useState(false)
@@ -389,20 +392,43 @@ export function CaptureBar({
     busyRef.current = true
     setBusy(true)
     setError(null)
+    const payload = {
+      title: value,
+      notes: null,
+      important: target.important,
+      urgent: target.urgent,
+      plannedDate: todayInShanghai(),
+    }
+    const queueOffline = () => {
+      const uid = auth?.user?.id
+      if (!uid) return false
+      enqueueOfflineTask(uid, payload)
+      setTitle('')
+      setNotice('当前离线，已暂存到本地速记队列，联网后自动入格')
+      window.setTimeout(() => setNotice(null), 3200)
+      toast.info('已暂存离线队列', `${value}（联网自动入格 ${target.id}）`)
+      return true
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (queueOffline()) {
+        busyRef.current = false
+        setBusy(false)
+        return
+      }
+    }
+
     try {
-      const created = await api.createTask({
-        title: value,
-        notes: null,
-        important: target.important,
-        urgent: target.urgent,
-        plannedDate: todayInShanghai(),
-      })
+      const created = await api.createTask(payload)
       setTitle('')
       setNotice(`已放入「${target.label}」`)
       window.setTimeout(() => setNotice(null), 2200)
       toast.success(`已记入 ${target.id}`, created.title)
       onCreated(created)
     } catch (reason) {
+      if (isNetworkError(reason) && queueOffline()) {
+        return
+      }
       setError(
         reason instanceof ApiError ? reason.message : '没能记下来，请重试。',
       )

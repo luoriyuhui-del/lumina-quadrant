@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { isAbortError } from '../api/client'
 import { getQueryCache, setQueryCache } from './queryCache'
+import { subscribeSyncRefresh } from './realtimeSync'
 
 export interface UseAsyncDataOptions {
   cacheKey?: string
@@ -49,6 +50,13 @@ export function useAsyncData<T>(
     setFetching(true)
     setError(null)
     setVersion((value) => value + 1)
+  }, [])
+
+  // 收到远端设备实时 SSE 同步事件时静默刷新当前视图（不触发整页 loading 闪烁）
+  useEffect(() => {
+    return subscribeSyncRefresh(() => {
+      setVersion((value) => value + 1)
+    })
   }, [])
 
   useEffect(() => {

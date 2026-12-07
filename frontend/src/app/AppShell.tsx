@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowCounterClockwise,
   CaretLeft,
   CaretRight,
   ChartLine,
+  CloudCheck,
+  CloudSlash,
   Flask,
   Leaf,
   Moon,
@@ -13,11 +15,27 @@ import {
   SquaresFour,
   Sun,
   SunHorizon,
+  Trash,
 } from '@phosphor-icons/react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { api, ApiError, isNetworkError } from '../api/client'
 import { useAuth } from './auth-context'
 import { useMotionPreference } from './motion-context'
 import { setAmbientTone } from './ambient'
+import {
+  flushOfflineOutbox,
+  listOfflineTasks,
+  removeOfflineTask,
+  subscribeOfflineOutbox,
+  type OfflineTaskEntry,
+} from './offlineOutbox'
+import {
+  startRealtimeSync,
+  stopRealtimeSync,
+  subscribeSyncState,
+  type SyncConnectionState,
+} from './realtimeSync'
+import { toast } from './toast'
 import { AmbientGlow } from '../components/AmbientGlow'
 import { Button } from '../components/Button'
 import { AiStatusPopover } from '../components/AiStatusPopover'
@@ -55,11 +73,78 @@ export function AppShell() {
   const [resetting, setResetting] = useState(false)
   const [theme, setTheme] = useState<Theme>(readTheme)
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsed)
+  const [syncState, setSyncState] = useState<SyncConnectionState>('idle')
+  const [outboxTick, setOutboxTick] = useState(0)
+  const [flushingOutbox, setFlushingOutbox] = useState(false)
+  const [outboxOpen, setOutboxOpen] = useState(false)
   const contentRef = useRef<HTMLElement>(null)
   const location = useLocation()
   const navigate = useNavigate()
   const { user, logout, resetDemo } = useAuth()
   const { calmMode, toggleCalmMode } = useMotionPreference()
+  // outboxTick 变化时实时读取当前用户离线队列（React 19 无冗余 effect setState）
+  const offlineItems: OfflineTaskEntry[] =
+    outboxTick >= 0 ? listOfflineTasks(user?.id) : []
+
+  const runOutboxFlush = useCallback(
+    async (silent = true) => {
+      if (!user?.id) return
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+      setFlushingOutbox(true)
+      try {
+        const res = await flushOfflineOutbox(
+          user.id,
+          (payload) => api.createTask(payload),
+          isNetworkError,
+          (reason) => reason instanceof ApiError && reason.status === 401,
+        )
+        if (res.synced > 0) {
+          toast.success('离线速记已同步', `已将 ${res.synced} 条暂存任务入格`)
+        } else if (!silent && res.remaining > 0) {
+          toast.info('仍有任务待同步', '请检查网络后再次点击同步')
+        }
+      } finally {
+        setFlushingOutbox(false)
+      }
+    },
+    [user?.id],
+  )
+
+  useEffect(() => {
+    if (!user?.id) {
+      stopRealtimeSync()
+      return
+    }
+    const uid = user.id
+    const unsubOutbox = subscribeOfflineOutbox(() => {
+      setOutboxTick((v) => v + 1)
+    })
+    const unsubSyncState = subscribeSyncState(setSyncState)
+    const stopSync = startRealtimeSync(uid)
+
+    const initFlushTimer = window.setTimeout(() => {
+      void runOutboxFlush(true)
+    }, 0)
+    const handleOnline = () => {
+      void runOutboxFlush(true)
+    }
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void runOutboxFlush(true)
+      }
+    }
+    window.addEventListener('online', handleOnline)
+    document.addEventListener('visibilitychange', handleVisibility)
+
+    return () => {
+      window.clearTimeout(initFlushTimer)
+      unsubOutbox()
+      unsubSyncState()
+      stopSync()
+      window.removeEventListener('online', handleOnline)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [user?.id, runOutboxFlush])
 
   useEffect(() => {
     const current =
@@ -218,6 +303,18 @@ export function AppShell() {
 
         <div className="sidebar__foot">
           <span className="sidebar__user">
+            <span
+              className={`sync-dot sync-dot--${syncState} has-tooltip`}
+              data-tooltip={
+                syncState === 'connected'
+                  ? '跨端实时同步已连接'
+                  : syncState === 'offline'
+                    ? '当前离线 · 新建任务将暂存本地队列'
+                    : '跨端同步连接中'
+              }
+              data-tooltip-pos="top"
+              aria-hidden="true"
+            />
             <strong>{user?.displayName || user?.username}</strong>
           </span>
           <div className="sidebar__actions">
@@ -282,6 +379,67 @@ export function AppShell() {
           }`}
         >
           <EditorialBreadcrumb />
+          {(syncState === 'offline' || offlineItems.length > 0) && (
+            <div className="sync-strip" role="status">
+              <div className="sync-strip__main">
+                {syncState === 'offline' ? (
+                  <CloudSlash size={14} aria-hidden="true" />
+                ) : (
+                  <CloudCheck size={14} aria-hidden="true" />
+                )}
+                <span className="sync-strip__text">
+                  {syncState === 'offline'
+                    ? `离线模式${offlineItems.length > 0 ? ` · ${offlineItems.length} 条速记待联网同步` : ' · 速记将自动暂存本地'}`
+                    : `${offlineItems.length} 条离线速记待同步`}
+                </span>
+              </div>
+              <div className="sync-strip__actions">
+                {offlineItems.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      className="sync-strip__btn"
+                      onClick={() => setOutboxOpen((v) => !v)}
+                    >
+                      {outboxOpen ? '收起队列' : '查看队列'}
+                    </button>
+                    {syncState !== 'offline' && (
+                      <button
+                        type="button"
+                        className="sync-strip__btn sync-strip__btn--primary"
+                        disabled={flushingOutbox}
+                        onClick={() => void runOutboxFlush(false)}
+                      >
+                        {flushingOutbox ? '同步中…' : '立即同步'}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+              {outboxOpen && offlineItems.length > 0 && user?.id && (
+                <ul className="sync-outbox-list">
+                  {offlineItems.map((entry) => (
+                    <li key={entry.localId} className="sync-outbox-item">
+                      <span className="sync-outbox-item__title">
+                        {entry.payload.title}
+                        {entry.lastError && (
+                          <em className="sync-outbox-item__err">（{entry.lastError}）</em>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        className="sync-outbox-item__del"
+                        aria-label={`移除离线速记 ${entry.payload.title}`}
+                        onClick={() => removeOfflineTask(user.id, entry.localId)}
+                      >
+                        <Trash size={12} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           <ErrorBoundary scope="route" resetKey={location.pathname}>
             <Outlet />
           </ErrorBoundary>

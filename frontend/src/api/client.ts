@@ -1,4 +1,5 @@
 import { clearQueryCache, markQueryCacheStale } from '../app/queryCache'
+import { getClientId } from '../app/realtimeSync'
 import type {
   AiStatus,
   CaptureParseResponse,
@@ -59,6 +60,13 @@ export function isAbortError(reason: unknown): boolean {
     (reason instanceof DOMException || reason instanceof Error) &&
     reason.name === 'AbortError'
   )
+}
+
+export function isNetworkError(reason: unknown): boolean {
+  if (reason instanceof ApiError) {
+    return reason.status === 0 || reason.code === 'NETWORK_ERROR'
+  }
+  return reason instanceof TypeError
 }
 
 interface RequestOptions extends RequestInit {
@@ -128,6 +136,9 @@ async function request<T>(
       headers: {
         ...(fetchOptions.body && !isFormData
           ? { 'Content-Type': 'application/json' }
+          : {}),
+        ...(method !== 'GET' && method !== 'HEAD'
+          ? { 'X-Lumina-Client-Id': getClientId() }
           : {}),
         ...fetchOptions.headers,
       },

@@ -1,0 +1,19 @@
+{
+  "name": "Lumina Quadrant · 四象限 AI 工作台",
+  "short_name": "Lumina",
+  "description": "个人四象限任务管理、今日执行、每日复盘与趋势反馈，支持离线速记与跨端实时同步。",
+  "start_url": "/today",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#201e1c",
+  "theme_color": "#201e1c",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,18 +1,18 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AuthContext, type AuthValue } from '../app/auth-context'
+import { AuthContext, type AuthValue } from '@/contexts/auth'
 import {
   clearOfflineTasks,
   enqueueOfflineTask,
   flushOfflineOutbox,
   listOfflineTasks,
-} from '../app/offlineOutbox'
+} from '@/services/offlineOutbox'
 import {
   getClientId,
   handleIncomingSyncEvent,
   resetRealtimeSyncForTest,
   subscribeSyncRefresh,
-} from '../app/realtimeSync'
+} from '@/services/realtimeSync'
 import { ApiError } from '../api/client'
 import { CaptureBar } from './CaptureBar'
 

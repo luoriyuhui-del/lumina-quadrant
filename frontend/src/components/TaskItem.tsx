@@ -1,16 +1,18 @@
 import { useRef, useState } from 'react'
-import { PencilSimple, Timer } from '@phosphor-icons/react'
+import { PencilSimple, Play, Stop } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
 import type { Quadrant, Task, TaskStatus } from '../api/types'
-import { formatDate } from '../app/dates'
-import { toast } from '../app/toast'
+import { useActionGuard } from '@/hooks/useActionGuard'
+import { formatDate } from '@/lib/dates'
+import { toast } from '@/stores/toast'
+import { clearFocusForTask } from '@/stores/focusSession'
 import { Button } from './Button'
 import { StuckPrompt } from './StuckPrompt'
 import { TaskElapsedBadge } from './TaskElapsedBadge'
 
 interface TaskItemProps {
   task: Task
-  onChanged: () => void
+  onChanged: (updated?: Task) => void
   onEdit?: (task: Task) => void
   onMove?: (task: Task, quadrant: Quadrant) => void
   onStartFocus?: (task: Task) => void
@@ -39,8 +41,8 @@ export function TaskItem({
 }: TaskItemProps) {
   const [busy, setBusy] = useState<string | null>(null)
   const busyRef = useRef(false)
+  const { run: runOpenFocus } = useActionGuard(350)
   const [error, setError] = useState<string | null>(null)
-  const isOpen = task.status === 'TODO' || task.status === 'IN_PROGRESS'
   const [mountedAt] = useState(() => Date.now())
   const stuckDays =
     task.status === 'TODO'
@@ -56,31 +58,44 @@ export function TaskItem({
   ).length
 
   async function action(
-    name: 'start' | 'complete' | 'cancel' | 'postpone' | 'reopen',
+    name: 'start' | 'stop' | 'complete' | 'cancel' | 'postpone' | 'reopen',
   ) {
     if (busyRef.current) return
     busyRef.current = true
     setBusy(name)
     setError(null)
     try {
-      await api.taskAction(task.id, name)
-      onChanged()
+      const updated = await api.taskAction(task.id, name)
+      onChanged(updated)
       if (name === 'complete') {
-        toast.success('已完成任务', task.title)
+        toast.success('已完成任务', task.title, {
+          action: {
+            label: '撤销',
+            onClick: async () => {
+              const reopened = await api.taskAction(task.id, 'reopen')
+              onChanged(reopened)
+              toast.info('已撤销完成', task.title)
+            },
+          },
+        })
       } else if (name === 'start') {
-        toast.info(
-          '已开始推进',
-          task.title,
-          onStartFocus
-            ? {
-                action: {
-                  label: '去专注',
-                  onClick: () =>
-                    onStartFocus({ ...task, status: 'IN_PROGRESS' }),
-                },
-              }
-            : undefined,
-        )
+        if (onStartFocus) {
+          onStartFocus(updated)
+        } else {
+          toast.info('已开始推进', task.title)
+        }
+      } else if (name === 'stop') {
+        clearFocusForTask(task.id)
+        toast.info('已停止任务', `${task.title} · 已退回待开始`, {
+          action: {
+            label: '撤销',
+            onClick: async () => {
+              const restarted = await api.taskAction(task.id, 'start')
+              onChanged(restarted)
+              toast.info('已恢复进行中', task.title)
+            },
+          },
+        })
       } else if (name === 'postpone') {
         toast.info('已顺延至明天', task.title)
       } else if (name === 'reopen') {
@@ -90,8 +105,8 @@ export function TaskItem({
           action: {
             label: '撤销',
             onClick: async () => {
-              await api.taskAction(task.id, 'reopen')
-              onChanged()
+              const reopened = await api.taskAction(task.id, 'reopen')
+              onChanged(reopened)
               toast.success('已恢复待办', task.title)
             },
           },
@@ -117,22 +132,8 @@ export function TaskItem({
       <div className="task-row__content">
         <div className="task-row__title">
           <h3>{task.title}</h3>
-          <div className="task-row__head-actions">
-            {onStartFocus && isOpen && (
-              <Button
-                variant="text"
-                className="icon-button icon-button--focus has-tooltip"
-                onClick={() => onStartFocus(task)}
-                aria-label={`专注 ${task.title}`}
-                data-tooltip="打开专注计时"
-                data-tooltip-pos="bottom"
-                data-tooltip-align="end"
-              >
-                <Timer size={14} aria-hidden="true" />
-                <span>专注</span>
-              </Button>
-            )}
-            {onEdit && (
+          {onEdit && (
+            <div className="task-row__head-actions">
               <Button
                 variant="text"
                 className="icon-button"
@@ -141,8 +142,8 @@ export function TaskItem({
               >
                 <PencilSimple size={20} aria-hidden="true" />
               </Button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
         {task.firstStep && (
           <p className="task-row__step">
@@ -227,17 +228,50 @@ export function TaskItem({
                 className="has-tooltip"
                 loading={busy === 'start'}
                 onClick={() => action('start')}
-                data-tooltip="开始任务并启动计时"
+                data-tooltip={
+                  onStartFocus ? '开始任务并进入专注计时' : '开始任务并启动计时'
+                }
               >
+                <Play size={12} weight="fill" aria-hidden="true" />
                 开始
               </Button>
             ) : (
-              <TaskElapsedBadge
-                status={task.status}
-                startedAt={task.startedAt}
-                completedAt={task.completedAt}
-                mode="live"
-              />
+              <span className="task-row__live-group">
+                {onStartFocus ? (
+                  <button
+                    type="button"
+                    className="task-row__live-focus has-tooltip"
+                    onClick={() => void runOpenFocus(() => onStartFocus(task))}
+                    aria-label={`回到专注 ${task.title}`}
+                    data-tooltip="回到专注计时"
+                  >
+                    <TaskElapsedBadge
+                      status={task.status}
+                      startedAt={task.startedAt}
+                      completedAt={task.completedAt}
+                      mode="live"
+                    />
+                  </button>
+                ) : (
+                  <TaskElapsedBadge
+                    status={task.status}
+                    startedAt={task.startedAt}
+                    completedAt={task.completedAt}
+                    mode="live"
+                  />
+                )}
+                <Button
+                  variant="text"
+                  className="task-row__stop has-tooltip"
+                  loading={busy === 'stop'}
+                  onClick={() => action('stop')}
+                  aria-label={`停止 ${task.title}`}
+                  data-tooltip="停止计时并退回待开始"
+                >
+                  <Stop size={11} weight="fill" aria-hidden="true" />
+                  停止
+                </Button>
+              </span>
             )}
             <Button
               variant="primary"

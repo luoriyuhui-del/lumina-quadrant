@@ -2,12 +2,14 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearQueryCache } from '../app/queryCache'
+import { clearQueryCache } from '@/stores/queryCache'
 import { TrendsPage } from '../pages/TrendsPage'
 import { api } from '../api/client'
-import type { Trends } from '../api/types'
+import type { Heatmap, Trends } from '../api/types'
 
-vi.mock('../api/client', () => ({ api: { trends: vi.fn() } }))
+vi.mock('../api/client', () => ({
+  api: { trends: vi.fn(), heatmap: vi.fn() },
+}))
 
 const trend: Trends = {
   days: 7,
@@ -28,13 +30,28 @@ const trend: Trends = {
   })),
 }
 
+const heatmap: Heatmap = {
+  days: 365,
+  startDate: '2025-10-28',
+  endDate: '2026-10-27',
+  items: [
+    {
+      date: '2026-10-27',
+      completedCount: 2,
+      reviewed: true,
+      restDay: false,
+    },
+  ],
+}
+
 describe('TrendsPage', () => {
   beforeEach(() => {
     clearQueryCache()
     vi.clearAllMocks()
+    vi.mocked(api.heatmap).mockResolvedValue(heatmap)
   })
 
-  it('renders real values, focus minutes, and null rates without NaN', async () => {
+  it('renders real values, focus minutes, lightweight heatmap, and null rates without NaN', async () => {
     vi.mocked(api.trends).mockResolvedValue(trend)
     render(
       <MemoryRouter>
@@ -45,6 +62,35 @@ describe('TrendsPage', () => {
     expect(screen.getByText(/累计专注 65 分钟/)).toBeVisible()
     expect(screen.getAllByText('暂无').length).toBeGreaterThan(0)
     expect(screen.queryByText('NaN')).not.toBeInTheDocument()
+    expect(api.heatmap).toHaveBeenCalledWith(365, expect.any(AbortSignal))
+    expect(api.trends).not.toHaveBeenCalledWith(365, expect.any(AbortSignal))
+  })
+
+  it('renders EmptyState when the selected window has zero activity', async () => {
+    const emptyTrend: Trends = {
+      ...trend,
+      totalFocusMinutes: 0,
+      quadrantBreakdown: { Q1: 0, Q2: 0, Q3: 0, Q4: 0 },
+      items: trend.items.map((item) => ({
+        ...item,
+        plannedCount: 0,
+        completedCount: 0,
+        focusMinutes: 0,
+        reviewed: false,
+      })),
+    }
+    vi.mocked(api.trends).mockResolvedValue(emptyTrend)
+    render(
+      <MemoryRouter>
+        <TrendsPage />
+      </MemoryRouter>,
+    )
+    expect(
+      await screen.findByText('近 7 天还没有完成、专注或复盘记录'),
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: '前往今日开始第一件事' }),
+    ).toBeVisible()
   })
 
   it('deduplicates Y-axis ticks when all daily completion counts are zero', async () => {

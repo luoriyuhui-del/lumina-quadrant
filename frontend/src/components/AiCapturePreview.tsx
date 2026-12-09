@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Sparkle, X } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
-import { todayInShanghai } from '../app/dates'
+import { todayInShanghai } from '@/lib/dates'
 import type {
   CaptureParseResponse,
   CreateTaskPayload,

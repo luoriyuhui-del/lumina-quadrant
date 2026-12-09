@@ -1,10 +1,11 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReviewPage } from '../pages/ReviewPage'
 import { api } from '../api/client'
 import type { Review, WeeklyReview } from '../api/types'
+import { clearQueryCache } from '@/stores/queryCache'
 
 vi.mock('../api/client', () => ({
   api: {
@@ -56,6 +57,11 @@ const weekly: WeeklyReview = {
 }
 
 describe('ReviewPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    clearQueryCache()
+  })
+
   it('keeps the saved confirmation after synchronizing the server response', async () => {
     vi.mocked(api.review).mockResolvedValue(review)
     vi.mocked(api.weeklyReview).mockResolvedValue(weekly)
@@ -155,5 +161,34 @@ describe('ReviewPage', () => {
       '2026-10-27',
       expect.objectContaining({ wentWell: '停笔自动保存测试' }),
     )
+  })
+
+  it('lazy-loads weekly review only when switching to weekly mode and avoids redundant initial requests', async () => {
+    vi.mocked(api.review).mockResolvedValue({
+      ...review,
+      restDay: {
+        date: '2026-10-27',
+        active: true,
+        note: '护眼休整',
+        createdAt: '2026-10-27T01:00:00Z',
+      },
+    })
+    vi.mocked(api.weeklyReview).mockResolvedValue(weekly)
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/review?date=2026-10-27']}>
+        <ReviewPage />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByLabelText('做得好')).toBeVisible()
+    // Daily mode only fetches daily review (which embeds restDay), never weekly review
+    expect(api.review).toHaveBeenCalledTimes(1)
+    expect(api.weeklyReview).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: '每周复盘' }))
+    await waitFor(() => expect(api.weeklyReview).toHaveBeenCalledTimes(1))
+    expect(await screen.findByLabelText('本周亮点')).toBeVisible()
   })
 })

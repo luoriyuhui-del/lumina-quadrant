@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Quadrant, TrendDay } from '../api/types'
-import { useAsyncData } from '../app/useAsyncData'
-import { formatDate, formatRate } from '../app/dates'
+import { useAsyncData } from '@/hooks/useAsyncData'
+import { formatDate, formatRate } from '@/lib/dates'
 import { PageHeader } from '../components/PageHeader'
-import { ErrorState, LoadingState } from '../components/AsyncState'
+import { EmptyState, ErrorState, LoadingState } from '../components/AsyncState'
 import { Button } from '../components/Button'
 import { ContributionHeatmap } from '../components/ContributionHeatmap'
 import { FlowWindowCard } from '../components/FlowWindowCard'
@@ -21,6 +21,7 @@ const QUADRANT_META: { id: Quadrant; label: string }[] = [
 ]
 
 export function TrendsPage() {
+  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const rawDays = Number(params.get('days'))
   const days = rawDays === 30 || rawDays === 90 ? rawDays : 7
@@ -32,18 +33,22 @@ export function TrendsPage() {
     cacheKey: `trends:${days}`,
   })
   const heatLoader = useCallback(
-    (signal: AbortSignal) => api.trends(365, signal),
+    (signal: AbortSignal) => api.heatmap(365, signal),
     [],
   )
-  const heat = useAsyncData(heatLoader, { cacheKey: 'trends:365' })
+  const heat = useAsyncData(heatLoader, { cacheKey: 'heatmap:365' })
 
   const totalCompleted =
     data?.items.reduce((sum, item) => sum + item.completedCount, 0) ?? 0
+  const totalPlanned =
+    data?.items.reduce((sum, item) => sum + item.plannedCount, 0) ?? 0
   const reviewCount = data?.items.filter((item) => item.reviewed).length ?? 0
   const totalFocus =
     data?.totalFocusMinutes ??
     data?.items.reduce((sum, item) => sum + (item.focusMinutes ?? 0), 0) ??
     0
+  const hasActivity =
+    totalCompleted > 0 || totalPlanned > 0 || totalFocus > 0 || reviewCount > 0
   const breakdown = data?.quadrantBreakdown ?? { Q1: 0, Q2: 0, Q3: 0, Q4: 0 }
   const maxQuadrant = Math.max(1, ...Object.values(breakdown))
   const topQuadrant = QUADRANT_META.reduce((best, current) =>
@@ -141,103 +146,117 @@ export function TrendsPage() {
 
           <FlowWindowCard profile={data.flowProfile} />
 
-          <section className="chart-section" aria-labelledby="quadrant-dist-title">
-            <h2 id="quadrant-dist-title">四象限完成分布（近 {days} 天）</h2>
-            <div className="quadrant-breakdown">
-              {QUADRANT_META.map((item) => {
-                const count = breakdown[item.id] ?? 0
-                const pct = count === 0 ? 0 : Math.round((count / maxQuadrant) * 100)
-                return (
-                  <div key={item.id} className="quadrant-bar">
-                    <span className="quadrant-bar__label">{item.label}</span>
-                    <div
-                      className="quadrant-bar__track"
-                      role="progressbar"
-                      aria-label={item.label}
-                      aria-valuenow={count}
-                      aria-valuemin={0}
-                      aria-valuemax={maxQuadrant}
-                    >
-                      <div
-                        className={`quadrant-bar__fill quadrant-bar__fill--${item.id}`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <span className="quadrant-bar__value">{count} 项</span>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
+          {!hasActivity ? (
+            <EmptyState
+              title={`近 ${days} 天还没有完成、专注或复盘记录`}
+              detail="去「今日」挑一件小事启动 2 分钟专注，完成记录与曲线会在这里自然累积。"
+              action={
+                <Button variant="primary" onClick={() => navigate('/today')}>
+                  前往今日开始第一件事
+                </Button>
+              }
+            />
+          ) : (
+            <>
+              <section className="chart-section" aria-labelledby="quadrant-dist-title">
+                <h2 id="quadrant-dist-title">四象限完成分布（近 {days} 天）</h2>
+                <div className="quadrant-breakdown">
+                  {QUADRANT_META.map((item) => {
+                    const count = breakdown[item.id] ?? 0
+                    const pct = count === 0 ? 0 : Math.round((count / maxQuadrant) * 100)
+                    return (
+                      <div key={item.id} className="quadrant-bar">
+                        <span className="quadrant-bar__label">{item.label}</span>
+                        <div
+                          className="quadrant-bar__track"
+                          role="progressbar"
+                          aria-label={item.label}
+                          aria-valuenow={count}
+                          aria-valuemin={0}
+                          aria-valuemax={maxQuadrant}
+                        >
+                          <div
+                            className={`quadrant-bar__fill quadrant-bar__fill--${item.id}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="quadrant-bar__value">{count} 项</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </section>
 
-          <section
-            className="chart-section"
-            aria-labelledby="completed-chart-title"
-          >
-            <h2 id="completed-chart-title">每日完成数</h2>
-            <TrendChart
-              items={data.items}
-              label="每日完成数"
-              value={(item) => item.completedCount}
-              format={(value) => `${value} 项`}
-            />
-          </section>
-          <section className="chart-section" aria-labelledby="rate-chart-title">
-            <h2 id="rate-chart-title">计划完成率</h2>
-            <TrendChart
-              items={data.items}
-              label="计划完成率"
-              value={(item) => item.completionRate}
-              format={formatRate}
-              percentage
-            />
-          </section>
-          <section
-            className="trend-table-section"
-            aria-labelledby="trend-data-title"
-          >
-            <h2 id="trend-data-title">每日数据</h2>
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>日期</th>
-                    <th>计划</th>
-                    <th>完成</th>
-                    <th>完成率</th>
-                    <th>重要完成占比</th>
-                    <th>专注（分）</th>
-                    <th>复盘</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((item) => (
-                    <tr key={item.date}>
-                      <th scope="row">{item.date}</th>
-                      <td className="num" data-label="计划">
-                        {item.plannedCount}
-                      </td>
-                      <td className="num" data-label="完成">
-                        {item.completedCount}
-                      </td>
-                      <td className="num" data-label="完成率">
-                        {formatRate(item.completionRate)}
-                      </td>
-                      <td className="num" data-label="重要完成占比">
-                        {formatRate(item.importantCompletionRatio)}
-                      </td>
-                      <td className="num" data-label="专注（分）">
-                        {item.focusMinutes ?? 0}
-                      </td>
-                      <td data-label="复盘">
-                        {item.reviewed ? '已复盘' : '未复盘'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+              <section
+                className="chart-section"
+                aria-labelledby="completed-chart-title"
+              >
+                <h2 id="completed-chart-title">每日完成数</h2>
+                <TrendChart
+                  items={data.items}
+                  label="每日完成数"
+                  value={(item) => item.completedCount}
+                  format={(value) => `${value} 项`}
+                />
+              </section>
+              <section className="chart-section" aria-labelledby="rate-chart-title">
+                <h2 id="rate-chart-title">计划完成率</h2>
+                <TrendChart
+                  items={data.items}
+                  label="计划完成率"
+                  value={(item) => item.completionRate}
+                  format={formatRate}
+                  percentage
+                />
+              </section>
+              <section
+                className="trend-table-section"
+                aria-labelledby="trend-data-title"
+              >
+                <h2 id="trend-data-title">每日数据</h2>
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>日期</th>
+                        <th>计划</th>
+                        <th>完成</th>
+                        <th>完成率</th>
+                        <th>重要完成占比</th>
+                        <th>专注（分）</th>
+                        <th>复盘</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.items.map((item) => (
+                        <tr key={item.date}>
+                          <th scope="row">{item.date}</th>
+                          <td className="num" data-label="计划">
+                            {item.plannedCount}
+                          </td>
+                          <td className="num" data-label="完成">
+                            {item.completedCount}
+                          </td>
+                          <td className="num" data-label="完成率">
+                            {formatRate(item.completionRate)}
+                          </td>
+                          <td className="num" data-label="重要完成占比">
+                            {formatRate(item.importantCompletionRatio)}
+                          </td>
+                          <td className="num" data-label="专注（分）">
+                            {item.focusMinutes ?? 0}
+                          </td>
+                          <td data-label="复盘">
+                            {item.reviewed ? '已复盘' : '未复盘'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
+          )}
         </>
       )}
     </>

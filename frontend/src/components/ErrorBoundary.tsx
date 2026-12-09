@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { Button } from './Button'
+import styles from './ErrorBoundary.module.css'
 
 interface ErrorBoundaryProps {
   children: ReactNode
@@ -53,28 +54,28 @@ export class ErrorBoundary extends Component<
 
     return (
       <section
-        className={`error-boundary error-boundary--${scope}`}
+        className={`${styles['error-boundary']} ${styles[`error-boundary--${scope}`]}`}
         role="alert"
         aria-live="assertive"
       >
-        <div className="error-boundary__card">
-          <p className="error-boundary__eyebrow">
+        <div className={styles['error-boundary__card']}>
+          <p className={styles['error-boundary__eyebrow']}>
             {isAppScope ? '页面暂不可用' : '当前视图遇到异常'}
           </p>
-          <h1 className="error-boundary__title">
+          <h1 className={styles['error-boundary__title']}>
             {isAppScope
               ? '工作台意外中断了。'
               : '这一页暂时没能顺利展开。'}
           </h1>
-          <p className="error-boundary__detail">
+          <p className={styles['error-boundary__detail']}>
             {isAppScope
               ? '可能是刚发布新版本或遇到了意外数据异常。你可以先尝试重新渲染，或刷新页面载入最新资源。'
               : '其它页面和侧栏不受影响，你可以重试当前视图、刷新页面，或直接切换左侧导航继续工作。'}
           </p>
           {error.message && (
-            <p className="error-boundary__reason">{error.message}</p>
+            <p className={styles['error-boundary__reason']}>{error.message}</p>
           )}
-          <div className="error-boundary__actions">
+          <div className={styles['error-boundary__actions']}>
             <Button variant="primary" onClick={this.handleRetry}>
               重试当前视图
             </Button>

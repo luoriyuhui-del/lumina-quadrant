@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Eye } from '@phosphor-icons/react'
+import styles from './EyeCareNotice.module.css'
 
 const EYE_CARE_SECONDS = 20
 
@@ -43,12 +44,12 @@ export function EyeCareNotice({ sessionKey }: { sessionKey: string }) {
 
   return (
     <div
-      className={`eyecare-notice${done ? ' is-done' : ''}`}
+      className={`${styles['eyecare-notice']}${done ? ` ${styles['is-done']}` : ''}`}
       role="status"
       aria-live="polite"
     >
-      <div className="eyecare-notice__head">
-        <span className="eyecare-notice__badge">
+      <div className={styles['eyecare-notice__head']}>
+        <span className={styles['eyecare-notice__badge']}>
           {done ? (
             <Check size={14} aria-hidden="true" />
           ) : (
@@ -58,20 +59,23 @@ export function EyeCareNotice({ sessionKey }: { sessionKey: string }) {
         </span>
         <button
           type="button"
-          className="eyecare-notice__skip"
+          className={styles['eyecare-notice__skip']}
           onClick={() => setDismissed(true)}
         >
           {done ? '收起' : '我已放松'}
         </button>
       </div>
-      <p className="eyecare-notice__text">
+      <p className={styles['eyecare-notice__text']}>
         {done
           ? '双目已放松，喝口温水再决定下一步吧。'
           : `抬头眺望 6 米外远方 ${remaining} 秒，轻轻眨眨眼缓解眼压。`}
       </p>
       {!done && (
-        <div className="eyecare-notice__track" aria-hidden="true">
-          <div className="eyecare-notice__fill" style={{ width: `${pct}%` }} />
+        <div className={styles['eyecare-notice__track']} aria-hidden="true">
+          <div
+            className={styles['eyecare-notice__fill']}
+            style={{ width: `${pct}%` }}
+          />
         </div>
       )}
     </div>

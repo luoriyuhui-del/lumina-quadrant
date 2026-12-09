@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { MotionPreferenceContext } from './motion-context'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
+import { MotionPreferenceContext } from './context'
 
 const CALM_MODE_STORAGE_KEY = 'lumina-calm-mode'
 
@@ -12,7 +18,10 @@ function readStoredCalmMode(): boolean {
 }
 
 function readSystemReduced(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+  if (
+    typeof window === 'undefined' ||
+    typeof window.matchMedia !== 'function'
+  ) {
     return false
   }
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -24,7 +33,10 @@ export function MotionProvider({ children }: { children: ReactNode }) {
     useState<boolean>(readSystemReduced)
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
       return
     }
     const query = window.matchMedia('(prefers-reduced-motion: reduce)')

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { MotionProvider } from '../app/MotionContext'
-import { useMotionPreference } from '../app/motion-context'
+import { MotionProvider } from '@/contexts/motion'
+import { useMotionPreference } from '@/contexts/motion'
 import { MorphButton } from './MorphButton'
 
 function CalmProbe() {

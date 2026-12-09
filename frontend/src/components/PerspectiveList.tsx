@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { useMotionPreference } from '../app/motion-context'
+import { useMotionPreference } from '@/contexts/motion'
 
 interface PerspectiveListProps {
   children: ReactNode
@@ -35,7 +35,7 @@ export function PerspectiveList({
     }
 
     const scrollParent =
-      container.closest<HTMLElement>('.main-content') ?? window
+      container.closest<HTMLElement>('.main-scroll, .main-content') ?? window
     let rafId = 0
 
     const update = () => {
@@ -82,10 +82,20 @@ export function PerspectiveList({
     scrollParent.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule, { passive: true })
 
+    let resizeObserver: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(schedule)
+      resizeObserver.observe(container)
+      if (scrollParent !== window) {
+        resizeObserver.observe(scrollParent as HTMLElement)
+      }
+    }
+
     return () => {
       if (rafId) cancelAnimationFrame(rafId)
       scrollParent.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
+      resizeObserver?.disconnect()
     }
   }, [reduced])
 

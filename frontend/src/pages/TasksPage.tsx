@@ -23,14 +23,14 @@ import {
   SquaresFour,
 } from '@phosphor-icons/react'
 import { useSearchParams } from 'react-router-dom'
-import { readFocus } from '../app/focusSession'
-import { todayInShanghai } from '../app/dates'
-import { buildTasksIcs, downloadTextFile } from '../app/exporters'
+import { readFocus } from '@/stores/focusSession'
+import { todayInShanghai } from '@/lib/dates'
+import { buildTasksIcs, downloadTextFile } from '@/lib/exporters'
 import { api, ApiError } from '../api/client'
 import type { Quadrant, Task, TaskStatus } from '../api/types'
-import { useAsyncData } from '../app/useAsyncData'
-import { setAmbientTone } from '../app/ambient'
-import { toast } from '../app/toast'
+import { useAsyncData } from '@/hooks/useAsyncData'
+import { setAmbientTone } from '@/stores/ambient'
+import { toast } from '@/stores/toast'
 import { Button } from '../components/Button'
 import { PageHeader } from '../components/PageHeader'
 import { ErrorState, LoadingState } from '../components/AsyncState'
@@ -108,6 +108,7 @@ export function TasksPage() {
   // 三种日期状态：没带参数（默认看「今天及更早」）、all（不限）、具体某天（精确匹配）
   const isDefaultDate = rawDate === null
   const plannedDate = rawDate === null || rawDate === 'all' ? '' : rawDate
+  const hasFilter = Boolean(status || plannedDate)
   const loader = useCallback(
     (signal: AbortSignal) =>
       api.tasks(
@@ -142,12 +143,16 @@ export function TasksPage() {
       toast.info('当前无可导出的待办日程', '请先为未完成任务设置计划日期')
       return
     }
-    downloadTextFile(
+    const result = downloadTextFile(
       `lumina-tasks-${todayKey}.ics`,
       ics,
       'text/calendar;charset=utf-8',
     )
-    toast.success('已导出日历文件 (.ics)', `包含 ${scheduledCount} 项待办日程`)
+    if (result.ok) {
+      toast.success('下载成功', `已导出 ${result.filename}（含 ${scheduledCount} 项待办日程）`)
+    } else {
+      toast.error('下载失败', result.reason)
+    }
   }
 
   // 默认视图是「今天的工作台」：
@@ -169,15 +174,15 @@ export function TasksPage() {
   const [activeTask, setActiveTask] = useState<Task | null>(null)
   const [moving, setMoving] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
-  const [focused, setFocused] = useState<Quadrant | null>(null)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(readTasksView)
-  // 页面被系统回收后重新加载：把没走完的专注会话接回来（只在挂载时读一次）
+  // 页面被系统回收后重新加载：把没走完且未主动收起的专注会话接回来（只在挂载时读一次）
   const [restored] = useState(() => readFocus())
-  const [timerOpen, setTimerOpen] = useState(() =>
-    Boolean(restored && restored.clock.phase !== 'idle'),
+  const shouldRestoreTimer = Boolean(
+    restored && restored.clock.phase !== 'idle' && !restored.minimized,
   )
+  const [timerOpen, setTimerOpen] = useState(shouldRestoreTimer)
   const [timerTaskId, setTimerTaskId] = useState<number | null>(
-    () => restored?.taskId ?? null,
+    () => (shouldRestoreTimer ? (restored?.taskId ?? null) : null),
   )
   const [filtersOpen, setFiltersOpen] = useState(false)
   // 日期框默认停在今天，方便直接改；但只有你动它才会真正筛选，
@@ -186,6 +191,21 @@ export function TasksPage() {
     rawDate === 'all' ? '' : (rawDate ?? todayKey),
   )
   const captureRef = useRef<HTMLInputElement>(null)
+
+  const handleTaskMutated = useCallback(
+    (updated?: Task) => {
+      if (updated && data) {
+        const exists = data.some((item) => item.id === updated.id)
+        const next = exists
+          ? data.map((item) => (item.id === updated.id ? updated : item))
+          : [updated, ...data]
+        setData(next)
+        return
+      }
+      reload()
+    },
+    [data, reload, setData],
+  )
 
   useEffect(() => {
     const pinnedQuadrant = timerTaskId
@@ -196,10 +216,10 @@ export function TasksPage() {
         ? pinnedQuadrant
         : timerOpen
           ? 'focus'
-          : (focused ?? 'neutral')
+          : 'neutral'
     setAmbientTone(tone)
     return () => setAmbientTone('neutral')
-  }, [timerOpen, timerTaskId, focused, data])
+  }, [timerOpen, timerTaskId, data])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -214,18 +234,11 @@ export function TasksPage() {
       if (event.key === 'Escape') {
         if (timerOpen || dialogOpen) return
         setHelpOpen(false)
-        setFocused(null)
         return
       }
       if (typing || event.metaKey || event.ctrlKey) return
 
-      if (event.key === 'f' || event.key === 'F') {
-        event.preventDefault()
-        setFocused((current) => (current ? null : 'Q2'))
-        return
-      }
       if (event.key === 'v' || event.key === 'V') {
-        if (focused) return
         event.preventDefault()
         setViewMode((current) => {
           const next = current === 'grid' ? 'list' : 'grid'
@@ -258,10 +271,6 @@ export function TasksPage() {
       if (event.altKey && ['1', '2', '3', '4'].indexOf(event.key) >= 0) {
         event.preventDefault()
         const id = quadrants[Number(event.key) - 1].id
-        if (focused) {
-          setFocused(id)
-          return
-        }
         const panel = document.querySelector<HTMLElement>(
           `[data-quadrant="${id}"]`,
         )
@@ -274,7 +283,7 @@ export function TasksPage() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [dialogOpen, focused, timerOpen])
+  }, [dialogOpen, timerOpen])
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -401,59 +410,32 @@ export function TasksPage() {
   function renderColumn(quadrantId: Quadrant) {
     const meta = quadrants.find((item) => item.id === quadrantId)
     if (!meta || !data) return null
-    const isFocused = focused === meta.id
     return (
       <QuadrantColumn
         key={meta.id}
         {...meta}
         tasks={tasks
-          .filter(
-            (task) =>
-              task.quadrant === meta.id &&
-              (!isFocused ||
-                task.status === 'TODO' ||
-                task.status === 'IN_PROGRESS'),
-          )
+          .filter((task) => task.quadrant === meta.id)
           .sort((a, b) => statusRank[a.status] - statusRank[b.status])}
-        filtered={Boolean(status || rawDate !== null)}
+        filtered={hasFilter}
         onCreate={create}
-        onChanged={reload}
+        onChanged={handleTaskMutated}
         onEdit={edit}
         onMove={moveTask}
         onStartFocus={startFocusOn}
-        onFocus={focused ? undefined : setFocused}
       />
     )
   }
 
   const timerScope = timerTaskId
-    ? (tasks.find((task) => task.id === timerTaskId)?.quadrant ?? focused)
-    : focused
+    ? (tasks.find((task) => task.id === timerTaskId)?.quadrant ?? null)
+    : null
   const timerMeta = timerScope
     ? (quadrants.find((item) => item.id === timerScope) ?? null)
     : null
   const timerTasks = timerScope
     ? tasks.filter((task) => task.quadrant === timerScope)
     : []
-
-  const focusMeta = focused
-    ? (quadrants.find((item) => item.id === focused) ?? null)
-    : null
-  const focusTasks = focused
-    ? tasks.filter((task) => task.quadrant === focused)
-    : []
-  const focusActive = focusTasks.filter(
-    (task) => task.status === 'TODO' || task.status === 'IN_PROGRESS',
-  )
-  const focusEstimate = focusActive.reduce(
-    (sum, task) => sum + (task.estimateMinutes ?? 0),
-    0,
-  )
-  const focusSummary = focused
-    ? focusActive.length === 0
-      ? '这一格没有待做了'
-      : `${focusActive.length} 件待做${focusEstimate ? ` · 预计 ${focusEstimate} 分钟` : ''}`
-    : ''
 
   return (
     <div className="tasks-page">
@@ -482,41 +464,39 @@ export function TasksPage() {
               <CalendarPlus size={15} aria-hidden="true" />
               导出日历
             </Button>
-            {!focused && (
-              <div
-                className={`view-switch view-switch--${viewMode}`}
-                role="group"
-                aria-label="切换任务视图"
+            <div
+              className={`view-switch view-switch--${viewMode}`}
+              role="group"
+              aria-label="切换任务视图"
+            >
+              <span className="view-switch__thumb" aria-hidden="true" />
+              <button
+                type="button"
+                className={`view-switch__btn has-tooltip${viewMode === 'grid' ? ' is-active' : ''}`}
+                aria-pressed={viewMode === 'grid'}
+                onClick={() => switchView('grid')}
+                data-tooltip="四象限网格（快捷键 V）"
+                data-tooltip-pos="bottom"
               >
-                <span className="view-switch__thumb" aria-hidden="true" />
-                <button
-                  type="button"
-                  className={`view-switch__btn has-tooltip${viewMode === 'grid' ? ' is-active' : ''}`}
-                  aria-pressed={viewMode === 'grid'}
-                  onClick={() => switchView('grid')}
-                  data-tooltip="四象限网格（快捷键 V）"
-                  data-tooltip-pos="bottom"
-                >
-                  <span className="view-switch__label">
-                    <SquaresFour size={14} aria-hidden="true" />
-                    <span>网格</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={`view-switch__btn has-tooltip${viewMode === 'list' ? ' is-active' : ''}`}
-                  aria-pressed={viewMode === 'list'}
-                  onClick={() => switchView('list')}
-                  data-tooltip="优先级列表（快捷键 V）"
-                  data-tooltip-pos="bottom"
-                >
-                  <span className="view-switch__label">
-                    <ListBullets size={14} aria-hidden="true" />
-                    <span>列表</span>
-                  </span>
-                </button>
-              </div>
-            )}
+                <span className="view-switch__label">
+                  <SquaresFour size={14} aria-hidden="true" />
+                  <span>网格</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className={`view-switch__btn has-tooltip${viewMode === 'list' ? ' is-active' : ''}`}
+                aria-pressed={viewMode === 'list'}
+                onClick={() => switchView('list')}
+                data-tooltip="优先级列表（快捷键 V）"
+                data-tooltip-pos="bottom"
+              >
+                <span className="view-switch__label">
+                  <ListBullets size={14} aria-hidden="true" />
+                  <span>列表</span>
+                </span>
+              </button>
+            </div>
             <Button
               variant="text"
               className="header-shortcut"
@@ -537,13 +517,11 @@ export function TasksPage() {
       />
       <CaptureBar
         inputRef={captureRef}
-        defaultQuadrant={focused ?? creatingQuadrant}
-        onCreated={reload}
+        defaultQuadrant={creatingQuadrant}
+        onCreated={handleTaskMutated}
       />
       <form
-        className={`filter-bar${focused ? ' filter-bar--hidden' : ''}${
-          filtersOpen ? ' is-open' : ''
-        }`}
+        className={`filter-bar${filtersOpen ? ' is-open' : ''}`}
         onSubmit={(event) => event.preventDefault()}
       >
         <button
@@ -554,7 +532,7 @@ export function TasksPage() {
         >
           <Funnel size={14} aria-hidden="true" />
           筛选
-          {(status || plannedDate) && (
+          {hasFilter && (
             <span className="filter-bar__badge">已启用</span>
           )}
         </button>
@@ -585,12 +563,10 @@ export function TasksPage() {
               }}
             />
           </div>
-          {(status || rawDate !== 'all') && (
+          {hasFilter && (
             <Button
               onClick={() => {
-                const next = new URLSearchParams()
-                next.set('plannedDate', 'all')
-                setParams(next)
+                setParams(new URLSearchParams())
                 setDateDraft('')
               }}
             >
@@ -615,48 +591,7 @@ export function TasksPage() {
           onDragCancel={dragCancel}
           onDragEnd={dragEnd}
         >
-          {focused && focusMeta ? (
-            <div className="focus-view">
-              <div className="focus-bar">
-                <div
-                  className="focus-tabs"
-                  role="tablist"
-                  aria-label="切换聚焦的象限"
-                >
-                  {quadrants
-                    .filter((item) => item.id !== focused)
-                    .map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={false}
-                        className={`focus-tab q-${item.id} has-tooltip`}
-                        onClick={() => setFocused(item.id)}
-                        data-tooltip={`切到 ${item.id} ${item.title}`}
-                        data-tooltip-pos="bottom"
-                      >
-                        <span className="focus-tab__code">{item.id}</span>
-                        <span className="focus-tab__title">{item.title}</span>
-                        <span className="focus-tab__count">
-                          {
-                            data.filter((task) => task.quadrant === item.id)
-                              .length
-                          }
-                        </span>
-                      </button>
-                    ))}
-                </div>
-                <div className="focus-actions">
-                  <span className="focus-summary">{focusSummary}</span>
-                  <Button variant="text" onClick={() => setFocused(null)}>
-                    退出 <kbd>Esc</kbd>
-                  </Button>
-                </div>
-              </div>
-              {renderColumn(focused)}
-            </div>
-          ) : viewMode === 'grid' ? (
+          {viewMode === 'grid' ? (
             <div
               key="grid-view"
               className="matrix view-stage-enter"
@@ -728,7 +663,7 @@ export function TasksPage() {
                             >
                               <TaskItem
                                 task={task}
-                                onChanged={reload}
+                                onChanged={handleTaskMutated}
                                 onEdit={edit}
                                 onMove={moveTask}
                                 onStartFocus={startFocusOn}
@@ -760,7 +695,7 @@ export function TasksPage() {
           defaultQuadrant={creatingQuadrant}
           tasks={data ?? []}
           onClose={() => setDialogOpen(false)}
-          onSaved={reload}
+          onSaved={handleTaskMutated}
         />
       )}
       {timerMeta && timerOpen && data && (
@@ -772,7 +707,7 @@ export function TasksPage() {
             setTimerOpen(false)
             setTimerTaskId(null)
           }}
-          onCompleted={reload}
+          onCompleted={handleTaskMutated}
         />
       )}
       <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} />

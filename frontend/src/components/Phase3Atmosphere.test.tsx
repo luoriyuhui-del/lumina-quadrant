@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MotionProvider } from '../app/MotionContext'
-import { setAmbientTone } from '../app/ambient'
+import { MotionProvider } from '@/contexts/motion'
+import { setAmbientTone } from '@/stores/ambient'
 import { AmbientGlow } from './AmbientGlow'
 import { PerspectiveList } from './PerspectiveList'
 

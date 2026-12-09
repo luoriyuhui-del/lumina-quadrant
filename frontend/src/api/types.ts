@@ -4,11 +4,18 @@ export type RepeatFrequency = 'never' | 'daily' | 'weekly' | 'monthly'
 export type ReminderPreset = 'off' | '15m' | '30m' | '1h' | '2h' | '1d'
 export type DuePreset = 'none' | 'today' | 'this_week' | 'next_week' | 'exact'
 
+export interface AiEngineSummary {
+  engineMode: 'LIVE' | 'DEMO_FALLBACK' | 'DISABLED'
+  model: string
+  sttConfigured?: boolean
+}
+
 export interface User {
   id: number
   username: string
   displayName?: string
   demo?: boolean
+  aiEngine?: AiEngineSummary | null
 }
 
 export interface Subtask {
@@ -91,6 +98,17 @@ export interface TodayTasks {
   completedToday: Task[]
 }
 
+export interface TodayDashboard {
+  date: string
+  today: TodayTasks
+  fallbackCandidates: Task[]
+  recentCompleted: Task[]
+  trends7d: Trends | null
+  yesterdayReview: Review | null
+  restDay: RestDay | null
+  morningBriefing: MorningBriefing | null
+}
+
 export interface DailyStatistics {
   plannedCount: number
   completedCount: number
@@ -109,6 +127,7 @@ export interface Review {
   createdAt: string | null
   updatedAt: string | null
   statistics: DailyStatistics
+  restDay?: RestDay | null
 }
 
 export interface ReviewInput {
@@ -186,6 +205,20 @@ export interface Trends {
   quadrantBreakdown?: Record<Quadrant, number>
   flowProfile?: FlowWindowProfile | null
   items: TrendDay[]
+}
+
+export interface HeatmapDay {
+  date: string
+  completedCount: number
+  reviewed: boolean
+  restDay: boolean
+}
+
+export interface Heatmap {
+  days: number
+  startDate: string
+  endDate: string
+  items: HeatmapDay[]
 }
 
 export interface FocusSessionInput {

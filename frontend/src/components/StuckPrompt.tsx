@@ -8,6 +8,7 @@ import {
 } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
 import type { Task, UnstuckResponse } from '../api/types'
+import { useActionGuard } from '@/hooks/useActionGuard'
 import { Button } from './Button'
 import { ExpandableCardStack } from './ExpandableCardStack'
 
@@ -50,8 +51,8 @@ export function StuckPrompt({
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<Mode>('choice')
   const [value, setValue] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [aiLoading, setAiLoading] = useState(false)
+  const { busy, run: runAction } = useActionGuard(350)
+  const { busy: aiLoading, run: runAiCoach } = useActionGuard(600)
   const [coach, setCoach] = useState<UnstuckResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -63,94 +64,92 @@ export function StuckPrompt({
     setError(null)
   }
 
-  async function save(text: string) {
+  function save(text: string) {
     const trimmed = text.trim()
     if (!trimmed) {
       setError('写一句就行，哪怕三个字。')
-      return
+      return Promise.resolve()
     }
-    setBusy(true)
-    setError(null)
-    try {
-      await api.updateTask(task.id, { firstStep: trimmed })
-      onChanged()
-      close()
-    } catch (reason) {
-      setError(reason instanceof ApiError ? reason.message : '没存上，请重试。')
-    } finally {
-      setBusy(false)
-    }
+    return runAction(async () => {
+      setError(null)
+      try {
+        await api.updateTask(task.id, { firstStep: trimmed })
+        onChanged()
+        close()
+      } catch (reason) {
+        setError(
+          reason instanceof ApiError ? reason.message : '没存上，请重试。',
+        )
+      }
+    })
   }
 
-  async function askAiCoach() {
-    setMode('ai')
-    setAiLoading(true)
-    setError(null)
-    try {
-      const response = await api.aiUnstuckTask(task.id)
-      setCoach(response)
-    } catch (reason) {
-      setError(
-        reason instanceof ApiError ? reason.message : 'AI 拆解暂时不可用。',
-      )
-      setMode('choice')
-    } finally {
-      setAiLoading(false)
-    }
+  function askAiCoach() {
+    return runAiCoach(async () => {
+      setMode('ai')
+      setError(null)
+      try {
+        const response = await api.aiUnstuckTask(task.id)
+        setCoach(response)
+      } catch (reason) {
+        setError(
+          reason instanceof ApiError ? reason.message : 'AI 拆解暂时不可用。',
+        )
+        setMode('choice')
+      }
+    })
   }
 
-  async function applySubtasks() {
-    if (!coach || coach.suggestedSubtasks.length === 0) return
-    setBusy(true)
-    setError(null)
-    try {
-      const merged = [
-        ...task.subtasks,
-        ...coach.suggestedSubtasks.map((title, index) => ({
-          id: `coach-${Date.now()}-${index}`,
-          title,
-          done: false,
-          order: task.subtasks.length + index,
-        })),
-      ]
-      await api.updateTask(task.id, { subtasks: merged })
-      onChanged()
-      close()
-    } catch (reason) {
-      setError(
-        reason instanceof ApiError ? reason.message : '添加子任务失败。',
-      )
-    } finally {
-      setBusy(false)
-    }
+  function applySubtasks() {
+    if (!coach || coach.suggestedSubtasks.length === 0) return Promise.resolve()
+    return runAction(async () => {
+      setError(null)
+      try {
+        const merged = [
+          ...task.subtasks,
+          ...coach.suggestedSubtasks.map((title, index) => ({
+            id: `coach-${Date.now()}-${index}`,
+            title,
+            done: false,
+            order: task.subtasks.length + index,
+          })),
+        ]
+        await api.updateTask(task.id, { subtasks: merged })
+        onChanged()
+        close()
+      } catch (reason) {
+        setError(
+          reason instanceof ApiError ? reason.message : '添加子任务失败。',
+        )
+      }
+    })
   }
 
-  async function applyStrategy() {
-    if (!coach) return
+  function applyStrategy() {
+    if (!coach) return Promise.resolve()
     if (coach.strategicAction === 'KEEP') {
       close()
       onStartFocus?.(task)
-      return
+      return Promise.resolve()
     }
-    setBusy(true)
-    setError(null)
-    try {
-      if (coach.strategicAction === 'MOVE_Q2') {
-        await api.updateTask(task.id, { important: true, urgent: false })
-      } else if (coach.strategicAction === 'MOVE_Q4') {
-        await api.updateTask(task.id, { important: false, urgent: false })
-      } else if (coach.strategicAction === 'POSTPONE') {
-        await api.taskAction(task.id, 'postpone')
-      } else if (coach.strategicAction === 'CANCEL') {
-        await api.taskAction(task.id, 'cancel')
+    return runAction(async () => {
+      setError(null)
+      try {
+        if (coach.strategicAction === 'MOVE_Q2') {
+          await api.updateTask(task.id, { important: true, urgent: false })
+        } else if (coach.strategicAction === 'MOVE_Q4') {
+          await api.updateTask(task.id, { important: false, urgent: false })
+        } else if (coach.strategicAction === 'POSTPONE') {
+          await api.taskAction(task.id, 'postpone')
+        } else if (coach.strategicAction === 'CANCEL') {
+          await api.taskAction(task.id, 'cancel')
+        }
+        onChanged()
+        close()
+      } catch (reason) {
+        setError(reason instanceof ApiError ? reason.message : '执行失败。')
       }
-      onChanged()
-      close()
-    } catch (reason) {
-      setError(reason instanceof ApiError ? reason.message : '执行失败。')
-    } finally {
-      setBusy(false)
-    }
+    })
   }
 
   const triggerText =
@@ -186,7 +185,9 @@ export function StuckPrompt({
             <button
               type="button"
               className="stuck__ai-btn"
-              onClick={askAiCoach}
+              disabled={aiLoading}
+              aria-busy={aiLoading || undefined}
+              onClick={() => void askAiCoach()}
             >
               <Sparkle size={13} aria-hidden="true" />
               AI 帮我拆解
@@ -309,7 +310,8 @@ export function StuckPrompt({
                       type="button"
                       className="stuck-coach__step-btn"
                       disabled={busy}
-                      onClick={() => save(step)}
+                      aria-busy={busy || undefined}
+                      onClick={() => void save(step)}
                     >
                       <span>▸ {step}</span>
                       <span className="stuck-coach__step-cta">设为第一步</span>

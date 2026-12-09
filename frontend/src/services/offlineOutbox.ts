@@ -1,7 +1,9 @@
+import { generateIdempotencyKey } from '../api/client'
 import type { CreateTaskPayload } from '../api/types'
 
 export interface OfflineTaskEntry {
   localId: string
+  idempotencyKey: string
   userId: number
   payload: CreateTaskPayload
   createdAt: number
@@ -63,9 +65,11 @@ export function listOfflineTasks(userId: number | null | undefined): OfflineTask
 export function enqueueOfflineTask(
   userId: number,
   payload: CreateTaskPayload,
+  idempotencyKey = generateIdempotencyKey(),
 ): OfflineTaskEntry {
   const entry: OfflineTaskEntry = {
     localId: `off-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    idempotencyKey,
     userId,
     payload,
     createdAt: Date.now(),
@@ -102,7 +106,7 @@ export interface FlushOutboxResult {
 
 export async function flushOfflineOutbox(
   userId: number,
-  sender: (payload: CreateTaskPayload) => Promise<unknown>,
+  sender: (payload: CreateTaskPayload, idempotencyKey: string) => Promise<unknown>,
   isNetworkError: (reason: unknown) => boolean,
   isAuthError: (reason: unknown) => boolean,
 ): Promise<FlushOutboxResult> {
@@ -132,7 +136,7 @@ export async function flushOfflineOutbox(
         continue
       }
       try {
-        await sender(item.payload)
+        await sender(item.payload, item.idempotencyKey || item.localId)
         synced += 1
         const afterSuccess = readEntries(userId).filter((c) => c.localId !== item.localId)
         writeEntries(userId, afterSuccess)

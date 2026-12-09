@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { clearToasts, toast } from '../app/toast'
+import { clearToasts, toast } from '@/stores/toast'
 import { ToastViewport } from './ToastViewport'
 
 describe('ToastViewport', () => {

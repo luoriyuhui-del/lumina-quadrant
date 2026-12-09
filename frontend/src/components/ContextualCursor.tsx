@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMotionPreference } from '../app/motion-context'
+import { useMotionPreference } from '@/contexts/motion'
 
 type CursorMode = 'default' | 'drag' | 'hold' | 'dial' | 'cta' | 'hidden'
 

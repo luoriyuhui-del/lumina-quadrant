@@ -1,8 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { useCallback } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearQueryCache, setQueryCache } from './queryCache'
-import { useAsyncData } from './useAsyncData'
+import { clearQueryCache, setQueryCache } from '@/stores/queryCache'
+import { useAsyncData } from '@/hooks/useAsyncData'
 
 function AsyncHarness({
   queryKey,

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ClockCountdown } from '@phosphor-icons/react'
 import type { TaskStatus } from '../api/types'
+import styles from './TaskElapsedBadge.module.css'
 
 interface TaskElapsedBadgeProps {
   status: TaskStatus
@@ -83,15 +84,15 @@ export function TaskElapsedBadge({
   if (isLive && startedAt) {
     return (
       <span
-        className="task-elapsed task-elapsed--live has-tooltip"
+        className={`${styles['task-elapsed']} ${styles['task-elapsed--live']} has-tooltip`}
         role="timer"
         aria-live="off"
         aria-label={`已推进 ${formatElapsedLive(elapsedSeconds)}`}
         data-tooltip={clockStartLabel(startedAt)}
       >
-        <span className="task-elapsed__dot" aria-hidden="true" />
+        <span className={styles['task-elapsed__dot']} aria-hidden="true" />
         <ClockCountdown size={13} aria-hidden="true" />
-        <span className="task-elapsed__time num">
+        <span className={`${styles['task-elapsed__time']} num`}>
           {formatElapsedLive(elapsedSeconds)}
         </span>
       </span>
@@ -111,7 +112,7 @@ export function TaskElapsedBadge({
       if (durationSec >= 1) {
         return (
           <span
-            className="task-elapsed task-elapsed--summary"
+            className={`${styles['task-elapsed']} ${styles['task-elapsed--summary']}`}
             aria-label={`本次推进历时 ${formatElapsedSummary(durationSec)}`}
           >
             <ClockCountdown size={12} aria-hidden="true" />

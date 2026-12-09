@@ -17,3 +17,6 @@ if (!HTMLDialogElement.prototype.close) {
     this.open = false
   }
 }
+if (!HTMLElement.prototype.scrollTo) {
+  HTMLElement.prototype.scrollTo = function () {}
+}

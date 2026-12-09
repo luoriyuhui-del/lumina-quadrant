@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from '
 import { ArrowDown, Sparkle } from '@phosphor-icons/react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError } from '../api/client'
-import { useAuth } from '../app/auth-context'
-import { useMotionPreference } from '../app/motion-context'
+import { useAuth } from '@/contexts/auth'
+import { useMotionPreference } from '@/contexts/motion'
 import { Button } from '../components/Button'
 import { MagneticWrap } from '../components/MagneticWrap'
 import { MorphButton } from '../components/MorphButton'
@@ -69,7 +69,7 @@ export function LoginPage() {
         <p role="status">正在检查登录状态…</p>
       </main>
     )
-  if (user) return <Navigate to="/today" replace />
+  if (user) return <Navigate to={location.state?.from ?? '/today'} replace />
 
   async function submit(event: FormEvent) {
     event.preventDefault()

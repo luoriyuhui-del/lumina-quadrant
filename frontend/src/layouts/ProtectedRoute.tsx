@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
-import { useAuth } from './auth-context'
+import { useAuth } from '@/contexts/auth'
 import { LoadingState } from '../components/AsyncState'
 
 export function ProtectedRoute() {

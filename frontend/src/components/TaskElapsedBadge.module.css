@@ -1,0 +1,52 @@
+/* 行内任务正计时胶囊 */
+.task-elapsed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.task-elapsed--live {
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+  border: var(--rule-hair) solid color-mix(in oklab, var(--color-accent) 38%, transparent);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.task-elapsed__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  animation: lumina-elapsed-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes lumina-elapsed-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.75);
+  }
+}
+
+.task-elapsed__time {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.task-elapsed--summary {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-success) 11%, transparent);
+  color: var(--color-success);
+  font-weight: 500;
+}
+

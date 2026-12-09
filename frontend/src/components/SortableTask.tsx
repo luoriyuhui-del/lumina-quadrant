@@ -7,7 +7,7 @@ import { TaskItem } from './TaskItem'
 
 interface SortableTaskProps {
   task: Task
-  onChanged: () => void
+  onChanged: (updated?: Task) => void
   onEdit: (task: Task) => void
   onMove: (task: Task, quadrant: Quadrant) => void
   onStartFocus?: (task: Task) => void

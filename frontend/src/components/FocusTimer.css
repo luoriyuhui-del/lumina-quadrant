@@ -1,0 +1,459 @@
+/* ---------- 计时层 ---------- */
+.focus-timer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 32px;
+  text-align: center;
+  background: var(--color-paper);
+}
+
+.focus-timer__eyebrow {
+  font-size: 11.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--q);
+}
+
+.focus-timer__title {
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 3vw, 1.95rem);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--tracking-display);
+  line-height: 1.4;
+  max-width: 24ch;
+  color: var(--color-ink);
+}
+
+.focus-timer__meta {
+  font-size: 12.5px;
+  color: var(--color-faint);
+}
+
+.focus-timer__clock {
+  font-family: var(--font-display);
+  font-size: clamp(3.4rem, 9vw, 5.2rem);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--q);
+}
+
+.focus-timer__bar {
+  width: min(320px, 70vw);
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-rule);
+  overflow: hidden;
+}
+
+.focus-timer__bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--q);
+  transition: width 1s linear;
+}
+
+/* 按住暂停：进度条从左往右填满，松手即撤销 */
+.hold-button {
+  position: relative;
+  overflow: hidden;
+  min-width: 112px;
+  border-color: var(--q-rule, var(--color-rule-2));
+  color: var(--color-ink);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+/* 按住时底部一条线从左长到右：不碰背景，也不会压住文字 */
+.hold-button::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--q, var(--color-accent));
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.hold-button.is-holding::after {
+  animation: hold-grow 1s linear forwards;
+}
+
+.hold-button.is-holding {
+  border-color: var(--q, var(--color-accent));
+  transition: border-color 120ms var(--ease-out);
+}
+
+@keyframes hold-grow {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.focus-timer__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.focus-timer__hint {
+  max-width: 420px;
+  font-size: 12px;
+  line-height: 1.75;
+  color: var(--color-faint);
+}
+
+.focus-timer .form-error {
+  max-width: 40ch;
+}
+
+/* 未开始：钟面转成象限色的弱调，视觉焦点全给那颗按钮 */
+.focus-timer__clock--idle {
+  color: color-mix(in oklab, var(--q) 42%, var(--color-muted));
+}
+
+.focus-timer__close {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--color-rule);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition:
+    color var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out);
+}
+
+.focus-timer__close:hover {
+  color: var(--color-ink);
+  border-color: var(--color-rule-2);
+}
+
+.focus-timer__lead {
+  max-width: min(340px, 92%);
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--color-muted);
+}
+
+.focus-timer__go {
+  min-height: 50px;
+  padding-inline: 34px;
+  font-size: 14px;
+}
+
+.focus-timer__presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.focus-timer__presets button {
+  padding: 2px 3px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-2);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color var(--dur-micro) var(--ease-out);
+}
+
+.focus-timer__presets button:hover {
+  color: var(--color-ink);
+}
+
+/* 走完了：钟面留住刚投入的那段时间，语气比进行中轻一档 */
+.focus-timer__clock--done {
+  color: color-mix(in oklab, var(--q) 62%, var(--color-muted));
+}
+
+.focus-timer__ask-title {
+  margin-top: -6px;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 3.4vw, 2.1rem);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--tracking-display);
+  color: var(--color-ink);
+}
+
+.focus-timer__ask-sub {
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.quadrant {
+  --q: var(--q4);
+  --q-bg: var(--q4-bg);
+  --q-rule: var(--q4-rule);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: clamp(280px, 40dvh, 420px);
+  background: var(--q-bg);
+  border: 1px solid var(--q-rule);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  transition: border-color var(--dur-micro) var(--ease-out);
+}
+
+.quadrant--Q1 {
+  --q: var(--q1);
+  --q-bg: var(--q1-bg);
+  --q-rule: var(--q1-rule);
+}
+
+.quadrant--Q2 {
+  --q: var(--q2);
+  --q-bg: var(--q2-bg);
+  --q-rule: var(--q2-rule);
+}
+
+.quadrant--Q3 {
+  --q: var(--q3);
+  --q-bg: var(--q3-bg);
+  --q-rule: var(--q3-rule);
+}
+
+.quadrant--Q4 {
+  --q: var(--q4);
+  --q-bg: var(--q4-bg);
+  --q-rule: var(--q4-rule);
+}
+
+.quadrant--over {
+  border-color: var(--q);
+}
+
+.quadrant__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  row-gap: 3px;
+  flex: none;
+  padding: 8px 8px 8px 11px;
+  border-bottom: 1px solid var(--q-rule);
+}
+
+.quadrant__header::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--q);
+}
+
+.quadrant__code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--q);
+  padding: 1px 4px;
+  border: 1px solid var(--q-rule);
+  border-radius: 4px;
+  line-height: 1.5;
+}
+
+.quadrant__header h2 {
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--q);
+  white-space: nowrap;
+  max-width: none;
+}
+
+.quadrant__rule {
+  flex-basis: 100%;
+  margin: 0;
+  padding-left: 1px;
+  font-size: 11px;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  color: var(--color-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quadrant--pulse {
+  border-color: var(--q);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--q) 24%, transparent);
+}
+
+.quadrant__header-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quadrant__count {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.quadrant__create.button {
+  height: 21px;
+  padding: 0 7px;
+  gap: 3px;
+  font-size: 12px;
+  background: transparent;
+  border-color: var(--q-rule);
+  color: var(--q);
+  border-radius: 6px;
+}
+
+.quadrant__create.button:hover {
+  background: var(--q-bg);
+  border-color: var(--q);
+}
+
+.quadrant__create svg {
+  width: 12px;
+  height: 12px;
+}
+
+.quadrant__content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 7px;
+  scrollbar-gutter: stable;
+}
+
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+
+/* ---------- 机械阻尼专注调时旋钮 ---------- */
+.rotary-dial {
+  position: relative;
+  width: 148px;
+  height: 148px;
+  margin: 4px auto 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  outline: none;
+}
+
+.rotary-dial:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus);
+}
+
+.rotary-dial.is-dragging {
+  cursor: grabbing;
+}
+
+.rotary-dial__svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.rotary-dial__track {
+  fill: none;
+  stroke: var(--color-rule);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.rotary-dial__active {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.rotary-dial__tick {
+  stroke: var(--color-rule-2);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  transition: stroke 140ms ease;
+}
+
+.rotary-dial__tick.is-hit {
+  stroke: var(--color-ai);
+  stroke-width: 2.4;
+}
+
+.rotary-dial__cap {
+  fill: var(--color-paper-2);
+  stroke: var(--color-rule-2);
+  stroke-width: 1.2;
+}
+
+.rotary-dial.is-dragging .rotary-dial__cap {
+  stroke: var(--color-accent);
+}
+
+.rotary-dial__dot {
+  fill: var(--color-ai);
+  transition: r 140ms ease;
+}
+
+.rotary-dial__readout {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.rotary-dial__num {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--color-ink);
+}
+
+.rotary-dial__unit {
+  margin-top: 3px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--color-muted);
+}
+

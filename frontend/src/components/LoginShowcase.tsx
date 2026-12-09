@@ -10,7 +10,7 @@ import {
   Notebook,
   Sparkle,
 } from '@phosphor-icons/react'
-import { useMotionPreference } from '../app/motion-context'
+import { useMotionPreference } from '@/contexts/motion'
 
 const MANIFESTO_SEGMENTS = [
   '先捕获，',

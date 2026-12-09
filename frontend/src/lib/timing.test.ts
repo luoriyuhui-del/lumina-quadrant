@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { debounce, throttle } from './timing'
+import { debounce, throttle } from '@/lib/timing'
 
 describe('timing utilities (debounce & throttle)', () => {
   afterEach(() => {

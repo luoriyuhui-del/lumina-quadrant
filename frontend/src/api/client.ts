@@ -1,10 +1,12 @@
-import { clearQueryCache, markQueryCacheStale } from '../app/queryCache'
-import { getClientId } from '../app/realtimeSync'
+import { clearQueryCache } from '@/stores/queryCache'
+import { getClientId } from '@/services/realtimeSync'
+import { toast } from '@/stores/toast'
 import type {
   AiStatus,
   CaptureParseResponse,
   CreateTaskPayload,
   FocusSessionInput,
+  Heatmap,
   MorningBriefing,
   MoveTaskInput,
   Quadrant,
@@ -17,6 +19,7 @@ import type {
   Task,
   TaskInput,
   TaskStatus,
+  TodayDashboard,
   TodayTasks,
   Trends,
   UnstuckResponse,
@@ -28,24 +31,67 @@ import type {
 
 export class ApiError extends Error {
   status: number
-  code: string
+  code: number | string
   details: Record<string, string> | null
+  traceId: string | null
 
   constructor(
     status: number,
-    code: string,
+    code: number | string,
     message: string,
     details: Record<string, string> | null = null,
+    traceId: string | null = null,
   ) {
     super(message)
     this.status = status
     this.code = code
     this.details = details
+    this.traceId = traceId
+  }
+}
+
+interface ApiEnvelope<T = unknown> {
+  code: number
+  message: string
+  data: T
+  details?: Record<string, string> | null
+  timestamp?: string
+  traceId?: string | null
+}
+
+function isApiEnvelope(value: unknown): value is ApiEnvelope {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as Record<string, unknown>).code === 'number' &&
+    'data' in (value as Record<string, unknown>)
+  )
+}
+
+function notifyGlobalError(err: ApiError, silentToast: boolean) {
+  if (silentToast) return
+  if (err.status === 403) {
+    toast.error('权限不足', err.message)
+  } else if (err.status === 429) {
+    toast.info('请求过于频繁', err.message)
+  } else if (err.status >= 500) {
+    toast.error(
+      '服务暂时异常',
+      err.traceId ? `${err.message}（追踪号 ${err.traceId}）` : err.message,
+    )
   }
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000
 const AI_REQUEST_TIMEOUT_MS = 60_000
+const inFlightMutations = new Map<string, Promise<unknown>>()
+
+export function generateIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `idem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
 
 const AUTH_RESET_PATHS = [
   '/auth/login',
@@ -71,6 +117,9 @@ export function isNetworkError(reason: unknown): boolean {
 
 interface RequestOptions extends RequestInit {
   timeoutMs?: number
+  idempotent?: boolean
+  idempotencyKey?: string
+  silentToast?: boolean
 }
 
 function createTimedAbortSignal(
@@ -120,79 +169,146 @@ async function request<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, signal, ...fetchOptions } =
-    options
+  const {
+    timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+    signal,
+    idempotent = false,
+    idempotencyKey,
+    silentToast = false,
+    ...fetchOptions
+  } = options
   const method = (fetchOptions.method ?? 'GET').toUpperCase()
-  const timed = createTimedAbortSignal(signal, timeoutMs)
+  const isMutation = method !== 'GET' && method !== 'HEAD'
+  const effectiveDedupeKey =
+    isMutation && !signal
+      ? typeof fetchOptions.body === 'string'
+        ? `${method}:${path}:${fetchOptions.body}`
+        : fetchOptions.body == null
+          ? `${method}:${path}`
+          : null
+      : null
 
-  let response: Response
-  try {
-    const isFormData =
-      typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData
-    response = await fetch(path, {
-      ...fetchOptions,
-      signal: timed.signal,
-      credentials: 'same-origin',
-      headers: {
-        ...(fetchOptions.body && !isFormData
-          ? { 'Content-Type': 'application/json' }
-          : {}),
-        ...(method !== 'GET' && method !== 'HEAD'
-          ? { 'X-Lumina-Client-Id': getClientId() }
-          : {}),
-        ...fetchOptions.headers,
-      },
-    })
-  } catch (reason) {
-    if (timed.didTimeout()) {
-      throw new ApiError(408, 'REQUEST_TIMEOUT', '请求超时，请检查网络后重试。')
+  if (effectiveDedupeKey) {
+    const existing = inFlightMutations.get(effectiveDedupeKey)
+    if (existing) {
+      return existing as Promise<T>
     }
-    if (signal?.aborted || isAbortError(reason)) {
-      throw reason instanceof Error
-        ? reason
-        : new DOMException('Request aborted', 'AbortError')
-    }
-    throw new ApiError(0, 'NETWORK_ERROR', '无法连接服务器，请检查网络后重试。')
-  } finally {
-    timed.cleanup()
   }
 
-  if (
-    response.status === 401 &&
-    !path.endsWith('/auth/login') &&
-    !path.endsWith('/auth/register') &&
-    !path.endsWith('/auth/demo')
-  ) {
-    clearQueryCache()
-    window.dispatchEvent(new Event('auth:unauthorized'))
-  }
-  if (!response.ok) {
-    let error = {
-      code: 'REQUEST_FAILED',
-      message: '请求未完成，请稍后重试。',
-      details: null,
-    }
+  const run = async (): Promise<T> => {
+    const timed = createTimedAbortSignal(signal, timeoutMs)
+
+    let response: Response
     try {
-      error = await response.json()
-    } catch {
-      // The fallback above covers non-JSON proxy and server failures.
+      const isFormData =
+        typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData
+      response = await fetch(path, {
+        ...fetchOptions,
+        signal: timed.signal,
+        credentials: 'same-origin',
+        headers: {
+          ...(fetchOptions.body && !isFormData
+            ? { 'Content-Type': 'application/json' }
+            : {}),
+          'X-Lumina-Client-Type': 'web',
+          ...(isMutation ? { 'X-Lumina-Client-Id': getClientId() } : {}),
+          ...(idempotencyKey
+            ? { 'Idempotency-Key': idempotencyKey }
+            : idempotent
+              ? { 'Idempotency-Key': generateIdempotencyKey() }
+              : {}),
+          ...fetchOptions.headers,
+        },
+      })
+    } catch (reason) {
+      if (timed.didTimeout()) {
+        throw new ApiError(408, 'REQUEST_TIMEOUT', '请求超时，请检查网络后重试。')
+      }
+      if (signal?.aborted || isAbortError(reason)) {
+        throw reason instanceof Error
+          ? reason
+          : new DOMException('Request aborted', 'AbortError')
+      }
+      throw new ApiError(0, 'NETWORK_ERROR', '无法连接服务器，请检查网络后重试。')
+    } finally {
+      timed.cleanup()
     }
-    throw new ApiError(
-      response.status,
-      error.code,
-      error.message,
-      error.details,
-    )
-  }
-  if (method !== 'GET' && method !== 'HEAD') {
-    if (AUTH_RESET_PATHS.some((suffix) => path.endsWith(suffix))) {
+
+    if (
+      response.status === 401 &&
+      !path.endsWith('/auth/login') &&
+      !path.endsWith('/auth/register') &&
+      !path.endsWith('/auth/demo')
+    ) {
       clearQueryCache()
-    } else {
-      markQueryCacheStale()
+      window.dispatchEvent(new Event('auth:unauthorized'))
     }
+    if (!response.ok) {
+      let error: {
+        code: number | string
+        message: string
+        details: Record<string, string> | null
+        traceId?: string | null
+      } = {
+        code: response.status,
+        message: '请求未完成，请稍后重试。',
+        details: null,
+        traceId: response.headers?.get('X-Trace-Id') ?? null,
+      }
+      try {
+        const body = (await response.json()) as Partial<ApiEnvelope>
+        error = {
+          code: body.code ?? error.code,
+          message: body.message || error.message,
+          details: (body.details as Record<string, string> | null) ?? null,
+          traceId: body.traceId ?? error.traceId,
+        }
+      } catch {
+        // The fallback above covers non-JSON proxy and server failures.
+      }
+      const apiError = new ApiError(
+        response.status,
+        error.code,
+        error.message,
+        error.details,
+        error.traceId ?? null,
+      )
+      notifyGlobalError(apiError, silentToast)
+      throw apiError
+    }
+    if (isMutation && AUTH_RESET_PATHS.some((suffix) => path.endsWith(suffix))) {
+      clearQueryCache()
+    }
+    if (response.status === 204) return undefined as T
+    const raw = (await response.json()) as unknown
+    if (isApiEnvelope(raw)) {
+      if (raw.code !== 200) {
+        const apiError = new ApiError(
+          response.status,
+          raw.code,
+          raw.message || '请求未完成，请稍后重试。',
+          raw.details ?? null,
+          raw.traceId ?? response.headers?.get('X-Trace-Id') ?? null,
+        )
+        notifyGlobalError(apiError, silentToast)
+        throw apiError
+      }
+      return raw.data as T
+    }
+    return raw as T
   }
-  if (response.status === 204) return undefined as T
-  return response.json() as Promise<T>
+
+  const promise = run()
+  if (effectiveDedupeKey) {
+    inFlightMutations.set(effectiveDedupeKey, promise)
+    const release = () => {
+      if (inFlightMutations.get(effectiveDedupeKey) === promise) {
+        inFlightMutations.delete(effectiveDedupeKey)
+      }
+    }
+    promise.then(release, release)
+  }
+  return promise
 }
 
 async function streamReview(
@@ -323,17 +439,30 @@ export const api = {
     Object.entries(filters).forEach(
       ([key, value]) => value && params.set(key, value),
     )
-    return request<Task[]>(`/api/tasks?${params}`, { signal })
+    return request<Task[]>(`/api/tasks?${params}`, {
+      signal,
+      silentToast: true,
+    })
   },
-  createTask: (input: CreateTaskPayload) =>
+  createTask: (
+    input: CreateTaskPayload,
+    options?: { idempotencyKey?: string },
+  ) =>
     request<Task>('/api/tasks', {
       method: 'POST',
       body: JSON.stringify(input),
+      idempotent: true,
+      idempotencyKey: options?.idempotencyKey,
     }),
-  batchCreateTasks: (items: CreateTaskPayload[]) =>
+  batchCreateTasks: (
+    items: CreateTaskPayload[],
+    options?: { idempotencyKey?: string },
+  ) =>
     request<Task[]>('/api/tasks/batch', {
       method: 'POST',
       body: JSON.stringify({ items }),
+      idempotent: true,
+      idempotencyKey: options?.idempotencyKey,
     }),
   updateTask: (id: number, input: Partial<TaskInput>) =>
     request<Task>(`/api/tasks/${id}`, {
@@ -349,31 +478,54 @@ export const api = {
     request<void>(`/api/tasks/${id}`, { method: 'DELETE' }),
   today: (signal?: AbortSignal) =>
     request<TodayTasks>('/api/tasks/today', { signal }),
+  todayDashboard: (date?: string, signal?: AbortSignal) => {
+    const query = date ? `?date=${encodeURIComponent(date)}` : ''
+    return request<TodayDashboard>(`/api/dashboard/today${query}`, {
+      signal,
+      silentToast: true,
+    })
+  },
   taskAction: (
     id: number,
-    action: 'start' | 'complete' | 'cancel' | 'postpone' | 'reopen',
+    action: 'start' | 'stop' | 'complete' | 'cancel' | 'postpone' | 'reopen',
   ) => request<Task>(`/api/tasks/${id}/${action}`, { method: 'POST' }),
-  recordFocusSession: (input: FocusSessionInput) =>
+  recordFocusSession: (
+    input: FocusSessionInput,
+    options?: { idempotencyKey?: string },
+  ) =>
     request<unknown>('/api/focus-sessions', {
       method: 'POST',
       body: JSON.stringify(input),
+      idempotent: true,
+      idempotencyKey: options?.idempotencyKey,
     }),
   review: (date: string, signal?: AbortSignal) =>
-    request<Review>(`/api/reviews/${date}`, { signal }),
+    request<Review>(`/api/reviews/${date}`, { signal, silentToast: true }),
   saveReview: (date: string, input: ReviewInput) =>
     request<Review>(`/api/reviews/${date}`, {
       method: 'PUT',
       body: JSON.stringify(input),
     }),
   weeklyReview: (weekStart: string, signal?: AbortSignal) =>
-    request<WeeklyReview>(`/api/reviews/weekly/${weekStart}`, { signal }),
+    request<WeeklyReview>(`/api/reviews/weekly/${weekStart}`, {
+      signal,
+      silentToast: true,
+    }),
   saveWeeklyReview: (weekStart: string, input: WeeklyReviewInput) =>
     request<WeeklyReview>(`/api/reviews/weekly/${weekStart}`, {
       method: 'PUT',
       body: JSON.stringify(input),
     }),
   trends: (days: number, signal?: AbortSignal) =>
-    request<Trends>(`/api/statistics/trends?days=${days}`, { signal }),
+    request<Trends>(`/api/statistics/trends?days=${days}`, {
+      signal,
+      silentToast: true,
+    }),
+  heatmap: (days = 365, signal?: AbortSignal) =>
+    request<Heatmap>(`/api/statistics/heatmap?days=${days}`, {
+      signal,
+      silentToast: true,
+    }),
   restDay: (date: string, signal?: AbortSignal) =>
     request<RestDay>(`/api/rest-days/${date}`, { signal }),
   enableRestDay: (date: string, note?: string | null) =>

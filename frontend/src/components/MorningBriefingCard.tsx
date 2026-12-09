@@ -9,7 +9,8 @@ import {
 } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
 import type { MorningBriefing, MorningDeferItem, Task } from '../api/types'
-import { toast } from '../app/toast'
+import { useActionGuard, useKeyedActionGuard } from '@/hooks/useActionGuard'
+import { toast } from '@/stores/toast'
 import { Button } from './Button'
 
 const TIER_LABELS: Record<string, string> = {
@@ -31,60 +32,65 @@ export function MorningBriefingCard({
   tasks: Task[]
   onUpdated: (next: MorningBriefing) => void
   onStartFocus: (task: Task) => void
-  onTasksChanged: () => void
+  onTasksChanged: (updated?: Task) => void
 }) {
-  const [busy, setBusy] = useState(false)
+  const { busy, run: runGenerate } = useActionGuard(500)
+  const { isBusy: isDeferBusy, runKeyed: runDefer } =
+    useKeyedActionGuard<number>(400)
+  const { run: runFocus } = useActionGuard(350)
   const [collapsed, setCollapsed] = useState(false)
   const [deferredIds, setDeferredIds] = useState<number[]>([])
-  const [deferBusyId, setDeferBusyId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const hasBriefing = Boolean(briefing?.exists)
 
-  async function generate(forceRefresh: boolean) {
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      const next = await api.generateMorningBriefing(date, forceRefresh)
-      onUpdated(next)
-      setCollapsed(false)
-      setDeferredIds([])
-      toast.ai(
-        forceRefresh ? '晨间简报已更新' : '晨间简报已生成',
-        next.headline ?? undefined,
-      )
-    } catch (reason) {
-      const message =
-        reason instanceof ApiError ? reason.message : '生成简报失败，请重试。'
-      setError(message)
-      toast.error('简报生成失败', message)
-    } finally {
-      setBusy(false)
-    }
+  function generate(forceRefresh: boolean) {
+    return runGenerate(async () => {
+      setError(null)
+      try {
+        const next = await api.generateMorningBriefing(date, forceRefresh)
+        onUpdated(next)
+        setCollapsed(false)
+        setDeferredIds([])
+        toast.ai(
+          forceRefresh ? '晨间简报已更新' : '晨间简报已生成',
+          next.headline ?? undefined,
+        )
+      } catch (reason) {
+        const message =
+          reason instanceof ApiError
+            ? reason.message
+            : '生成简报失败，请重试。'
+        setError(message)
+        toast.error('简报生成失败', message)
+      }
+    })
   }
 
-  async function executeDefer(item: MorningDeferItem) {
-    if (deferBusyId !== null || deferredIds.includes(item.taskId)) return
-    setDeferBusyId(item.taskId)
-    try {
-      if (item.action === 'MOVE_Q4') {
-        await api.updateTask(item.taskId, { important: false, urgent: false })
-        toast.success('已移入 Q4 减负', item.title)
-      } else {
-        await api.taskAction(item.taskId, 'postpone')
-        toast.success('已顺延至明天', item.title)
+  function executeDefer(item: MorningDeferItem) {
+    if (deferredIds.includes(item.taskId)) return
+    return runDefer(item.taskId, async () => {
+      try {
+        let updated: Task
+        if (item.action === 'MOVE_Q4') {
+          updated = await api.updateTask(item.taskId, {
+            important: false,
+            urgent: false,
+          })
+          toast.success('已移入 Q4 减负', item.title)
+        } else {
+          updated = await api.taskAction(item.taskId, 'postpone')
+          toast.success('已顺延至明天', item.title)
+        }
+        setDeferredIds((current) => [...current, item.taskId])
+        onTasksChanged(updated)
+      } catch (reason) {
+        toast.error(
+          '减负操作失败',
+          reason instanceof ApiError ? reason.message : '请稍后重试',
+        )
       }
-      setDeferredIds((current) => [...current, item.taskId])
-      onTasksChanged()
-    } catch (reason) {
-      toast.error(
-        '减负操作失败',
-        reason instanceof ApiError ? reason.message : '请稍后重试',
-      )
-    } finally {
-      setDeferBusyId(null)
-    }
+    })
   }
 
   if (!hasBriefing) {
@@ -193,7 +199,7 @@ export function MorningBriefingCard({
                           <button
                             type="button"
                             className="briefing-action-btn"
-                            onClick={() => onStartFocus(matchedTask)}
+                            onClick={() => void runFocus(() => onStartFocus(matchedTask))}
                           >
                             <Clock size={12} aria-hidden="true" />
                             专注
@@ -226,8 +232,9 @@ export function MorningBriefingCard({
                       <button
                         type="button"
                         className={`briefing-defer-btn${done ? ' is-done' : ''}`}
-                        disabled={done || deferBusyId === item.taskId}
-                        onClick={() => executeDefer(item)}
+                        disabled={done || isDeferBusy(item.taskId)}
+                        aria-busy={isDeferBusy(item.taskId) || undefined}
+                        onClick={() => void executeDefer(item)}
                       >
                         {done ? (
                           <>

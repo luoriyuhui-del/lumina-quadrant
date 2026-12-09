@@ -1,19 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Leaf, Plus } from '@phosphor-icons/react'
 import { api } from '../api/client'
 import type {
   MorningBriefing,
-  RestDay,
-  Review,
   Task,
+  TodayDashboard,
   TodayTasks,
-  Trends,
 } from '../api/types'
-import { useAsyncData } from '../app/useAsyncData'
-import { setAmbientTone } from '../app/ambient'
-import { toast } from '../app/toast'
-import { shiftDate, todayInShanghai } from '../app/dates'
-import { quadrantPriority, quadrantTitles } from '../app/quadrants'
+import { useAsyncData } from '@/hooks/useAsyncData'
+import { setAmbientTone } from '@/stores/ambient'
+import { clearFocusForTask } from '@/stores/focusSession'
+import { toast } from '@/stores/toast'
+import { todayInShanghai } from '@/lib/dates'
+import { quadrantPriority, quadrantTitles } from '@/lib/quadrants'
 import { Button } from '../components/Button'
 import { PageHeader } from '../components/PageHeader'
 import { ErrorState, LoadingState } from '../components/AsyncState'
@@ -25,21 +25,12 @@ import { NextUp } from '../components/NextUp'
 import { PerspectiveList } from '../components/PerspectiveList'
 import { MorningBriefingCard } from '../components/MorningBriefingCard'
 
-interface TodayBundle {
-  today: TodayTasks
-  all: Task[]
-  trends: Trends | null
-  review: Review | null
-  restDay: RestDay | null
-  briefing: MorningBriefing | null
-}
-
 function isOpen(task: Task) {
   return task.status === 'TODO' || task.status === 'IN_PROGRESS'
 }
 
-/** 逾期 → 今天 → 其余待做（Q1 最前）。同一件不重复出现。 */
-function pickCandidates(today: TodayTasks, all: Task[]): Task[] {
+/** 逾期 → 今天 → 其余精选待做（Q1 最前）。同一件不重复出现。 */
+function pickCandidates(today: TodayTasks, fallback: Task[]): Task[] {
   const seen = new Set<number>()
   const out: Task[] = []
   const push = (task: Task) => {
@@ -49,7 +40,7 @@ function pickCandidates(today: TodayTasks, all: Task[]): Task[] {
   }
   today.overdue.forEach(push)
   today.today.forEach(push)
-  all
+  fallback
     .filter(isOpen)
     .sort((a, b) => quadrantPriority[a.quadrant] - quadrantPriority[b.quadrant])
     .forEach(push)
@@ -63,34 +54,94 @@ function reasonFor(task: Task, today: TodayTasks) {
   return '还没开始'
 }
 
+/**
+ * 局部 Patch 今日工作台缓存：
+ * 新建、完成、开始、顺延、取消或重新打开单条任务后，直接精准更新内存快照与 SWR 缓存，
+ * 避免再次整页 reload 引发多次冗余网络请求（新建任务请求数 6 → 1）。
+ */
+function patchDashboardWithTask(
+  prev: TodayDashboard,
+  updated: Task,
+  todayKey: string,
+): TodayDashboard {
+  const without = (list: Task[]) => list.filter((item) => item.id !== updated.id)
+  let overdue = without(prev.today.overdue)
+  let today = without(prev.today.today)
+  let completedToday = without(prev.today.completedToday)
+  let fallbackCandidates = without(prev.fallbackCandidates)
+  let recentCompleted = without(prev.recentCompleted)
+
+  const wasCompletedToday = prev.today.completedToday.some(
+    (item) => item.id === updated.id,
+  )
+
+  if (isOpen(updated)) {
+    if (updated.plannedDate && updated.plannedDate < todayKey) {
+      overdue = [updated, ...overdue]
+    } else if (updated.plannedDate === todayKey) {
+      today = [updated, ...today]
+    } else {
+      fallbackCandidates = [updated, ...fallbackCandidates].sort(
+        (a, b) => quadrantPriority[a.quadrant] - quadrantPriority[b.quadrant],
+      )
+    }
+  } else if (updated.status === 'COMPLETED') {
+    const belongsToday =
+      updated.plannedDate === todayKey ||
+      (!updated.plannedDate &&
+        Boolean(updated.completedAt?.startsWith(todayKey)))
+    if (belongsToday) {
+      completedToday = [updated, ...completedToday]
+    }
+    recentCompleted = [updated, ...recentCompleted].slice(0, 3)
+  }
+
+  const isCompletedToday = completedToday.some((item) => item.id === updated.id)
+  const completedDelta =
+    (isCompletedToday ? 1 : 0) - (wasCompletedToday ? 1 : 0)
+  const trends7d =
+    prev.trends7d && completedDelta !== 0
+      ? {
+          ...prev.trends7d,
+          items: prev.trends7d.items.map((item) =>
+            item.date === todayKey
+              ? {
+                  ...item,
+                  completedCount: Math.max(
+                    0,
+                    item.completedCount + completedDelta,
+                  ),
+                }
+              : item,
+          ),
+        }
+      : prev.trends7d
+
+  return {
+    ...prev,
+    today: { overdue, today, completedToday },
+    fallbackCandidates,
+    recentCompleted,
+    trends7d,
+  }
+}
+
 export function TodayPage() {
+  const navigate = useNavigate()
   const todayKey = todayInShanghai()
   const loader = useCallback(
-    async (signal: AbortSignal): Promise<TodayBundle> => {
-      const todayDate = todayInShanghai()
-      const [today, all, trends, review, restDay, briefing] = await Promise.all(
-        [
-          api.today(signal),
-          api.tasks({}, signal),
-          api.trends(7, signal).catch(() => null),
-          api.review(shiftDate(todayDate, -1), signal).catch(() => null),
-          api.restDay(todayDate, signal).catch(() => null),
-          typeof api.getMorningBriefing === 'function'
-            ? api.getMorningBriefing(todayDate, signal).catch(() => null)
-            : Promise.resolve(null),
-        ],
-      )
-      return { today, all, trends, review, restDay, briefing }
-    },
-    [],
+    (signal: AbortSignal): Promise<TodayDashboard> =>
+      api.todayDashboard(todayKey, signal),
+    [todayKey],
   )
-  const { data, error, loading, reload } = useAsyncData(loader, {
+  const { data, error, loading, reload, setData } = useAsyncData(loader, {
     cacheKey: `today:${todayKey}`,
   })
   const [creating, setCreating] = useState(false)
   const [skipped, setSkipped] = useState<number[]>([])
   const [focusTask, setFocusTask] = useState<Task | null>(null)
   const [restBusy, setRestBusy] = useState(false)
+  const restBusyRef = useRef(false)
   const [showOverdueInRest, setShowOverdueInRest] = useState(false)
   const [restNoteDraft, setRestNoteDraft] = useState<string | null>(null)
   const [liveBriefing, setLiveBriefing] = useState<MorningBriefing | null>(null)
@@ -99,50 +150,89 @@ export function TodayPage() {
   const activeBriefing =
     liveBriefing && liveBriefing.date === todayKey
       ? liveBriefing
-      : (data?.briefing ?? null)
+      : (data?.morningBriefing ?? null)
+
+  const handleTaskMutated = useCallback(
+    (updated?: Task) => {
+      if (updated && data) {
+        setData(patchDashboardWithTask(data, updated, todayKey))
+        return
+      }
+      reload()
+    },
+    [data, reload, setData, todayKey],
+  )
 
   async function toggleRestDay() {
-    if (restBusy) return
+    if (restBusyRef.current) return
+    restBusyRef.current = true
     setRestBusy(true)
     try {
       if (isRestDay) {
-        await api.disableRestDay(todayKey)
+        const updated = await api.disableRestDay(todayKey)
         setRestNoteDraft(null)
+        if (data) {
+          setData({ ...data, restDay: updated })
+        }
         toast.info('已结束今日休整', '恢复正常推进节奏')
       } else {
-        await api.enableRestDay(
+        const updated = await api.enableRestDay(
           todayKey,
           restNoteValue.trim() || '护眼休息，放松充电',
         )
         setRestNoteDraft(null)
         setShowOverdueInRest(false)
+        if (data) {
+          setData({ ...data, restDay: updated })
+        }
         toast.success('已开启今日休整模式', '逾期红字已柔和收起，安心休息吧')
       }
-      reload()
     } catch {
       toast.error('休整状态更新失败', '请稍后重试')
     } finally {
+      restBusyRef.current = false
       setRestBusy(false)
     }
   }
 
   async function saveRestNote() {
-    if (restBusy || !isRestDay) return
+    if (restBusyRef.current || !isRestDay) return
+    restBusyRef.current = true
     setRestBusy(true)
     try {
-      await api.enableRestDay(todayKey, restNoteValue)
+      const updated = await api.enableRestDay(todayKey, restNoteValue)
       setRestNoteDraft(null)
+      if (data) {
+        setData({ ...data, restDay: updated })
+      }
       toast.success('已保存休整备注')
-      reload()
     } catch {
       toast.error('备注保存失败')
     } finally {
+      restBusyRef.current = false
       setRestBusy(false)
     }
   }
 
+  const allKnownTasks = useMemo(() => {
+    if (!data) return []
+    const map = new Map<number, Task>()
+    for (const list of [
+      data.today.overdue,
+      data.today.today,
+      data.fallbackCandidates,
+      data.today.completedToday,
+      data.recentCompleted,
+    ]) {
+      for (const item of list) {
+        if (!map.has(item.id)) map.set(item.id, item)
+      }
+    }
+    return Array.from(map.values())
+  }, [data])
+
   const candidates = useMemo(
-    () => (data ? pickCandidates(data.today, data.all) : []),
+    () => (data ? pickCandidates(data.today, data.fallbackCandidates) : []),
     [data],
   )
   const nextTask =
@@ -165,19 +255,37 @@ export function TodayPage() {
     })
   }
 
+  async function startAndFocus(task: Task) {
+    if (task.status === 'TODO') {
+      try {
+        const started = await api.taskAction(task.id, 'start')
+        handleTaskMutated(started)
+        setFocusTask(started)
+        return
+      } catch {
+        toast.error('无法开始任务', '请稍后重试')
+        return
+      }
+    }
+    setFocusTask(task)
+  }
+
+  async function stopTask(task: Task) {
+    try {
+      const stopped = await api.taskAction(task.id, 'stop')
+      clearFocusForTask(task.id)
+      handleTaskMutated(stopped)
+      toast.info('已停止任务', `${task.title} · 已退回待开始`)
+    } catch {
+      toast.error('停止任务失败', '请稍后重试')
+    }
+  }
+
   const focusId = nextTask?.id
-  const recentDone = data
-    ? data.all
-        .filter((task) => task.status === 'COMPLETED' && task.completedAt)
-        .sort((a, b) =>
-          (b.completedAt ?? '').localeCompare(a.completedAt ?? ''),
-        )
-        .slice(0, 3)
-    : []
   const doneGroup =
     data && data.today.completedToday.length > 0
       ? { key: 'done', title: '已完成', tasks: data.today.completedToday }
-      : { key: 'recent', title: '最近完成', tasks: recentDone }
+      : { key: 'recent', title: '最近完成', tasks: data?.recentCompleted ?? [] }
   const overdueTasks = data
     ? data.today.overdue.filter((task) => task.id !== focusId)
     : []
@@ -280,16 +388,17 @@ export function TodayPage() {
             <MorningBriefingCard
               date={todayKey}
               briefing={activeBriefing}
-              tasks={data.all}
+              tasks={allKnownTasks}
               onUpdated={setLiveBriefing}
-              onStartFocus={setFocusTask}
-              onTasksChanged={reload}
+              onStartFocus={(task) => void startAndFocus(task)}
+              onTasksChanged={handleTaskMutated}
             />
             {nextTask ? (
               <NextUp
                 task={nextTask}
                 reason={reasonFor(nextTask, data.today)}
-                onStart={setFocusTask}
+                onStart={startAndFocus}
+                onStop={stopTask}
                 onSwap={candidates.length > 1 ? swap : undefined}
               />
             ) : (
@@ -313,15 +422,15 @@ export function TodayPage() {
                   key={group.key}
                   title={group.title}
                   tasks={group.tasks}
-                  onChanged={reload}
+                  onChanged={handleTaskMutated}
                   onStartFocus={setFocusTask}
                 />
               ))}
             </PerspectiveList>
           </div>
           <TodayAside
-            trends={data.trends}
-            review={data.review}
+            trends={data.trends7d}
+            review={data.yesterdayReview}
             todayKey={todayKey}
           />
         </div>
@@ -332,23 +441,23 @@ export function TodayPage() {
           task={null}
           defaultDate={todayKey}
           onClose={() => setCreating(false)}
-          onSaved={reload}
+          onSaved={handleTaskMutated}
         />
       )}
       {focusTask && (
         <FocusTimer
-          tasks={
-            data
-              ? data.all.filter((t) => t.quadrant === focusTask.quadrant)
-              : []
-          }
+          tasks={allKnownTasks.filter((t) => t.quadrant === focusTask.quadrant)}
           quadrant={{
             id: focusTask.quadrant,
             title: quadrantTitles[focusTask.quadrant],
           }}
           pinnedTaskId={focusTask.id}
           onClose={() => setFocusTask(null)}
-          onCompleted={reload}
+          onReturnToBoard={() => {
+            setFocusTask(null)
+            navigate('/tasks')
+          }}
+          onCompleted={handleTaskMutated}
         />
       )}
     </>
@@ -363,7 +472,7 @@ function TaskGroup({
 }: {
   title: string
   tasks: Task[]
-  onChanged: () => void
+  onChanged: (updated?: Task) => void
   onStartFocus: (task: Task) => void
 }) {
   return (

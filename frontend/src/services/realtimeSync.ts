@@ -1,5 +1,3 @@
-import { markQueryCacheStale } from './queryCache'
-
 export type SyncConnectionState = 'idle' | 'connecting' | 'connected' | 'offline' | 'reconnecting'
 
 export interface SyncEventPayload {
@@ -20,6 +18,7 @@ const REFRESH_DEBOUNCE_MS = 350
 let cachedClientId: string | null = null
 let activeSource: EventSource | null = null
 let activeUserId: number | null = null
+let startDelayTimer: number | null = null
 let reconnectTimer: number | null = null
 let debounceTimer: number | null = null
 let backoffIndex = 0
@@ -84,34 +83,6 @@ export function subscribeSyncRefresh(
   }
 }
 
-function invalidateCacheForResource(resource: string) {
-  switch (resource) {
-    case 'TASK':
-      markQueryCacheStale('today')
-      markQueryCacheStale('tasks')
-      markQueryCacheStale('trends')
-      break
-    case 'REVIEW':
-      markQueryCacheStale('review')
-      markQueryCacheStale('trends')
-      break
-    case 'REST_DAY':
-      markQueryCacheStale('today')
-      markQueryCacheStale('trends')
-      break
-    case 'FOCUS':
-      markQueryCacheStale('today')
-      markQueryCacheStale('trends')
-      break
-    case 'BRIEFING':
-      markQueryCacheStale('today')
-      break
-    default:
-      markQueryCacheStale()
-      break
-  }
-}
-
 function scheduleRefreshBroadcast(resource: string) {
   pendingResources.add(resource)
   if (debounceTimer !== null) return
@@ -142,7 +113,6 @@ export function handleIncomingSyncEvent(payload: SyncEventPayload): boolean {
       if (oldest) seenEventIds.delete(oldest)
     }
   }
-  invalidateCacheForResource(payload.resource)
   scheduleRefreshBroadcast(payload.resource)
   return true
 }
@@ -223,8 +193,8 @@ function onOffline() {
   }
 }
 
-export function startRealtimeSync(userId: number): () => void {
-  if (activeUserId === userId && activeSource) {
+export function startRealtimeSync(userId: number, delayMs = 0): () => void {
+  if (activeUserId === userId && (activeSource || startDelayTimer !== null)) {
     return () => stopRealtimeSync()
   }
   stopRealtimeSync()
@@ -234,12 +204,23 @@ export function startRealtimeSync(userId: number): () => void {
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
   }
-  connectNow()
+  if (delayMs > 0 && typeof window !== 'undefined') {
+    startDelayTimer = window.setTimeout(() => {
+      startDelayTimer = null
+      connectNow()
+    }, delayMs)
+  } else {
+    connectNow()
+  }
   return () => stopRealtimeSync()
 }
 
 export function stopRealtimeSync(): void {
   activeUserId = null
+  if (startDelayTimer !== null) {
+    window.clearTimeout(startDelayTimer)
+    startDelayTimer = null
+  }
   clearReconnectTimer()
   closeActiveSource()
   if (debounceTimer !== null) {

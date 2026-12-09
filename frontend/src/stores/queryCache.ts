@@ -1,12 +1,14 @@
 interface CacheEntry<T = unknown> {
   data: T
   updatedAt: number
-  stale: boolean
 }
 
 const MAX_CACHE_ENTRIES = 100
 const cacheStore = new Map<string, CacheEntry>()
 
+/**
+ * SWR 内存查询缓存：切页时优先秒开上次缓存快照，同时由 useAsyncData 在后台静默拉取最新数据。
+ */
 export function getQueryCache<T>(key: string): CacheEntry<T> | undefined {
   return cacheStore.get(key) as CacheEntry<T> | undefined
 }
@@ -23,19 +25,7 @@ export function setQueryCache<T>(key: string, data: T): void {
   cacheStore.set(key, {
     data,
     updatedAt: Date.now(),
-    stale: false,
   })
-}
-
-/**
- * 写操作成功后将受影响的缓存标记为 stale，切页时仍可秒开旧视图同时后台静默刷新。
- */
-export function markQueryCacheStale(prefix?: string): void {
-  for (const [key, entry] of cacheStore.entries()) {
-    if (!prefix || key.startsWith(prefix)) {
-      entry.stale = true
-    }
-  }
 }
 
 /**

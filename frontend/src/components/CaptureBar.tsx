@@ -13,11 +13,17 @@ import {
   Sparkle,
   StopCircle,
 } from '@phosphor-icons/react'
-import { api, ApiError, isNetworkError } from '../api/client'
-import { useOptionalAuth } from '../app/auth-context'
-import { todayInShanghai } from '../app/dates'
-import { enqueueOfflineTask } from '../app/offlineOutbox'
-import { toast } from '../app/toast'
+import {
+  api,
+  ApiError,
+  generateIdempotencyKey,
+  isNetworkError,
+} from '../api/client'
+import { useOptionalAuth } from '@/contexts/auth'
+import { todayInShanghai } from '@/lib/dates'
+import { enqueueOfflineTask } from '@/services/offlineOutbox'
+import { normalizeTaskTitle, validateTaskTitle } from '@/lib/taskValidation'
+import { toast } from '@/stores/toast'
 import {
   detectVoiceSupport,
   requestMicrophoneStream,
@@ -27,7 +33,7 @@ import {
   stopMediaStream,
   type AudioRecorderSession,
   type WebSpeechSession,
-} from '../app/voiceCapture'
+} from '@/services/voiceCapture'
 import type { CaptureParseResponse, Quadrant, Task } from '../api/types'
 import { Button } from './Button'
 import { AiCapturePreview } from './AiCapturePreview'
@@ -379,12 +385,13 @@ export function CaptureBar({
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busyRef.current) return
-    const value = title.trim()
-    if (!value) {
-      setError('先写点什么吧，哪怕三个字。')
-      inputRef?.current?.focus()
+    const validationError = validateTaskTitle(title, { aiMode })
+    if (validationError) {
+      setError(validationError)
+      activeInputRef.current?.focus()
       return
     }
+    const value = normalizeTaskTitle(title)
     if (aiMode) {
       await runAiParse(value)
       return
@@ -392,6 +399,7 @@ export function CaptureBar({
     busyRef.current = true
     setBusy(true)
     setError(null)
+    const idempotencyKey = generateIdempotencyKey()
     const payload = {
       title: value,
       notes: null,
@@ -402,7 +410,7 @@ export function CaptureBar({
     const queueOffline = () => {
       const uid = auth?.user?.id
       if (!uid) return false
-      enqueueOfflineTask(uid, payload)
+      enqueueOfflineTask(uid, payload, idempotencyKey)
       setTitle('')
       setNotice('当前离线，已暂存到本地速记队列，联网后自动入格')
       window.setTimeout(() => setNotice(null), 3200)
@@ -419,7 +427,7 @@ export function CaptureBar({
     }
 
     try {
-      const created = await api.createTask(payload)
+      const created = await api.createTask(payload, { idempotencyKey })
       setTitle('')
       setNotice(`已放入「${target.label}」`)
       window.setTimeout(() => setNotice(null), 2200)
@@ -438,8 +446,13 @@ export function CaptureBar({
     }
   }
 
-  /** 中文 IME 守卫：组合输入期间按回车不触发误提交；Ctrl/⌘+Enter 直接触发 AI 拆解。 */
+  /** 中文 IME 守卫：组合输入期间按回车不触发误提交；Ctrl/⌘+Enter 直接触发 AI 拆解；Esc 失焦退出输入。 */
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      activeInputRef.current?.blur()
+      return
+    }
     if (event.key !== 'Enter') return
     if (event.nativeEvent.isComposing || event.keyCode === 229) {
       event.preventDefault()
@@ -451,13 +464,13 @@ export function CaptureBar({
     }
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault()
-      const value = title.trim()
-      if (!value) {
-        setError('先写点什么吧，哪怕三个字。')
+      const validationError = validateTaskTitle(title, { aiMode: true })
+      if (validationError) {
+        setError(validationError)
         return
       }
       setAiMode(true)
-      void runAiParse(value)
+      void runAiParse(normalizeTaskTitle(title))
     }
   }
 
@@ -558,7 +571,7 @@ export function CaptureBar({
           AI 拆解
         </button>
         <span className="capture__hint" aria-hidden="true">
-          <kbd>N</kbd> 聚焦
+          <kbd>N</kbd> 速记
         </span>
         <Button
           type="submit"

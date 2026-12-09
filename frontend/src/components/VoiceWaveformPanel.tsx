@@ -5,7 +5,7 @@ import {
   smoothWaveBars,
   WAVE_SMOOTHING_FACTOR,
   type AudioMeterHandle,
-} from '../app/voiceCapture'
+} from '@/services/voiceCapture'
 
 const BAR_COUNT = 27
 const MAX_BAR_HEIGHT = 34

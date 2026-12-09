@@ -1,38 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
-import { Sparkle, X } from '@phosphor-icons/react'
+import { CircleNotch, Sparkle, X } from '@phosphor-icons/react'
 import { api } from '../api/client'
 import type { AiStatus } from '../api/types'
+import { useOptionalAuth } from '@/contexts/auth'
+import { useActionGuard } from '@/hooks/useActionGuard'
+import styles from './AiStatusPopover.module.css'
 
-export function AiStatusPopover() {
+export function AiStatusPopover({ collapsed = false }: { collapsed?: boolean }) {
+  const auth = useOptionalAuth()
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState<AiStatus | null>(null)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    if (!open) return
+    const controller = new AbortController()
     let active = true
     api
-      .aiStatus()
+      .aiStatus(controller.signal)
       .then((data) => {
-        if (active) setStatus(data)
-      })
-      .catch(() => {
-        if (active) setStatus(null)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!open) return
-    api
-      .aiStatus()
-      .then((data) => {
+        if (!active) return
         setStatus(data)
         setError(null)
       })
-      .catch(() => setError('暂时无法获取 AI 状态'))
+      .catch(() => {
+        if (!active || controller.signal.aborted) return
+        setError('暂时无法获取 AI 状态')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
 
     const onOutside = (event: MouseEvent) => {
       if (!wrapRef.current?.contains(event.target as Node)) {
@@ -45,58 +44,95 @@ export function AiStatusPopover() {
     document.addEventListener('mousedown', onOutside)
     window.addEventListener('keydown', onEscape)
     return () => {
+      active = false
+      controller.abort()
       document.removeEventListener('mousedown', onOutside)
       window.removeEventListener('keydown', onEscape)
     }
   }, [open])
 
-  const isLive = status?.engineMode === 'LIVE'
-  const label = !status
+  const effectiveMode = status?.engineMode ?? auth?.user?.aiEngine?.engineMode
+  const isLive = effectiveMode === 'LIVE'
+  const label = !effectiveMode
     ? 'AI 引擎'
     : isLive
       ? 'AI 实时模型'
-      : status.engineMode === 'DISABLED'
+      : effectiveMode === 'DISABLED'
         ? 'AI 已关闭'
         : 'AI 演示引擎'
 
+  const { run: runToggle } = useActionGuard(250)
+
+  function handleToggle() {
+    void runToggle(() => {
+      setOpen((current) => {
+        const next = !current
+        if (next) {
+          setLoading(true)
+          setError(null)
+        }
+        return next
+      })
+    })
+  }
+
   return (
-    <div className="ai-status-wrap" ref={wrapRef}>
+    <div className={styles['ai-status-wrap']} ref={wrapRef}>
       <button
         type="button"
-        className="ai-status-trigger has-tooltip"
-        onClick={() => setOpen((current) => !current)}
+        className={[
+          styles['ai-status-trigger'],
+          collapsed ? styles.triggerCollapsed : '',
+          collapsed ? 'has-tooltip' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        onClick={handleToggle}
         aria-expanded={open}
         aria-label="查看 AI 引擎状态与配额"
-        data-tooltip={`${label} · 点击查看配额`}
+        data-tooltip={collapsed ? `${label} · 点击查看配额` : undefined}
         data-tooltip-pos="right"
       >
         <span
-          className={`ai-status-dot${isLive ? ' ai-status-dot--live' : ''}`}
+          className={[
+            styles['ai-status-dot'],
+            isLive ? styles['ai-status-dot--live'] : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           aria-hidden="true"
         />
-        <span className="ai-status-trigger__label">{label}</span>
+        <span className={collapsed ? styles.labelHidden : undefined}>
+          {label}
+        </span>
       </button>
 
       {open && (
         <div
-          className="ai-status-popover"
+          className={styles['ai-status-popover']}
           role="dialog"
           aria-label="AI 引擎状态"
         >
-          <div className="ai-status-popover__title">
+          <div className={styles['ai-status-popover__title']}>
             <span className="ai-marginalia__badge">
               <Sparkle size={13} aria-hidden="true" />
               AI 引擎状态
             </span>
             <button
               type="button"
-              className="icon-button"
+              className={styles.closeButton}
               onClick={() => setOpen(false)}
               aria-label="关闭 AI 状态"
             >
               <X size={13} aria-hidden="true" />
             </button>
           </div>
+          {loading && !status && (
+            <p className={styles['ai-status-popover__loading']} role="status">
+              <CircleNotch className="spinner" size={13} aria-hidden="true" />
+              正在读取配额…
+            </p>
+          )}
           {error && <p className="form-error">{error}</p>}
           {status && (
             <dl>

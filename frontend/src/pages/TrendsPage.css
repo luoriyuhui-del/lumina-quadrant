@@ -1,0 +1,475 @@
+/* ---------- 趋势 ---------- */
+.trend-summary {
+  padding: 10px 13px;
+  margin-bottom: 16px;
+  border: 1px solid var(--color-rule);
+  border-left: 2px solid var(--color-accent);
+  border-radius: 8px;
+  background: var(--color-paper-2);
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.chart-section,
+.trend-table-section {
+  margin-bottom: 22px;
+}
+
+.chart-section h2,
+.trend-table-section h2 {
+  font-family: var(--font-display);
+  font-size: var(--text-section);
+  font-weight: var(--display-weight);
+  color: var(--color-ink);
+  letter-spacing: 0;
+  max-width: none;
+  margin-bottom: 10px;
+}
+
+.chart-frame {
+  padding: 10px 12px;
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+}
+
+.trend-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.chart-grid {
+  stroke: var(--color-rule);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.chart-line {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart-point circle {
+  fill: var(--color-paper-2);
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
+
+.chart-point:focus-visible circle {
+  fill: var(--color-accent);
+}
+
+.chart-label {
+  fill: var(--color-faint);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+/* ---------- 日历热力图 ---------- */
+.heatmap {
+  margin: 0;
+  padding: 12px 14px 10px;
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+}
+
+.heatmap__caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 14px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  color: var(--color-muted);
+}
+
+.heatmap__caption b {
+  color: var(--color-ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.heatmap__best {
+  color: var(--color-faint);
+}
+
+.heatmap__scroll {
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.heatmap__grid {
+  display: grid;
+  gap: 3px;
+  width: max-content;
+  margin-inline: auto;
+}
+
+.heatmap__weekday {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 3px;
+  font-size: 10.5px;
+  color: var(--color-faint);
+}
+
+.heatmap__month {
+  font-size: 10.5px;
+  line-height: 1;
+  color: var(--color-faint);
+  white-space: nowrap;
+}
+
+.heatmap__cell {
+  display: block;
+  border-radius: 2.5px;
+  background: color-mix(in oklab, var(--color-ink) 7%, var(--color-paper-2));
+  transition: background var(--dur-micro) var(--ease-out);
+}
+
+.heatmap__cell:hover {
+  outline: 1px solid var(--color-rule-2);
+  outline-offset: 0;
+}
+
+.heatmap__cell--today {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.heatmap__cell--l1 {
+  background: color-mix(
+    in oklab,
+    var(--color-success) 24%,
+    var(--color-paper-3)
+  );
+}
+
+.heatmap__cell--l2 {
+  background: color-mix(
+    in oklab,
+    var(--color-success) 44%,
+    var(--color-paper-3)
+  );
+}
+
+.heatmap__cell--l3 {
+  background: color-mix(
+    in oklab,
+    var(--color-success) 68%,
+    var(--color-paper-3)
+  );
+}
+
+.heatmap__cell--l4 {
+  background: var(--color-success);
+}
+
+.heatmap__legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 9px;
+  font-size: 11px;
+  color: var(--color-faint);
+}
+
+.heatmap__legend .heatmap__cell {
+  width: 11px;
+  height: 11px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+}
+
+.table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table-scroll th,
+.table-scroll td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-rule);
+  white-space: nowrap;
+}
+
+.table-scroll thead th {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-faint);
+  font-weight: 500;
+  background: var(--color-paper-3);
+}
+
+.table-scroll tbody th {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.table-scroll tbody tr:last-child th,
+.table-scroll tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table-scroll tbody tr:hover {
+  background: var(--color-paper-3);
+}
+
+
+/* 趋势页：四象限完成分布柱图 */
+.quadrant-breakdown {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+}
+
+.quadrant-bar {
+  display: grid;
+  grid-template-columns: 128px 1fr 48px;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.quadrant-bar__label {
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+
+.quadrant-bar__track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--color-paper-3);
+  overflow: hidden;
+}
+
+.quadrant-bar__fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width var(--dur-short) var(--ease-out);
+}
+
+.quadrant-bar__fill--Q1 {
+  background: var(--q1);
+}
+
+.quadrant-bar__fill--Q2 {
+  background: var(--q2);
+}
+
+.quadrant-bar__fill--Q3 {
+  background: var(--q3);
+}
+
+.quadrant-bar__fill--Q4 {
+  background: var(--q4);
+}
+
+.quadrant-bar__value {
+  text-align: right;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-cursor {
+    animation: none;
+  }
+  .quadrant-bar__fill {
+    transition: none;
+  }
+}
+
+
+/* 个人黄金心流窗口（统一编辑部卡片面板 + 2×2 卡片栅格） */
+.flow-window-panel {
+  padding: 16px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.flow-window__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.flow-window__insight {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--color-ink-2);
+  line-height: 1.45;
+}
+
+.flow-window__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--color-ai-bg);
+  border: 1px solid var(--color-ai-rule);
+  color: var(--color-ai);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.flow-window__locked {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--color-paper);
+  border: 1px solid var(--color-rule);
+}
+
+.flow-window__progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--color-muted);
+}
+
+.flow-window__progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-rule);
+  overflow: hidden;
+}
+
+.flow-window__progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-ai);
+  transition: width 360ms ease;
+}
+
+.flow-window__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .flow-window__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.flow-slot {
+  padding: 14px 16px;
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  border: 1px solid var(--color-rule);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 180ms ease, transform 180ms ease;
+}
+
+.flow-slot:hover {
+  border-color: var(--color-rule-2);
+}
+
+.flow-slot.is-best {
+  border-color: color-mix(in oklab, var(--color-accent) 46%, var(--color-rule));
+  background: color-mix(in oklab, var(--color-accent) 6%, var(--color-paper));
+}
+
+.flow-slot__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.flow-slot__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.flow-slot__tag {
+  font-style: normal;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+  color: var(--color-accent);
+}
+
+.flow-slot__range {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.flow-slot__track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--color-rule);
+  overflow: hidden;
+}
+
+.flow-slot__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-muted);
+}
+
+.flow-slot.is-best .flow-slot__fill {
+  background: var(--color-accent);
+}
+
+.flow-slot__meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+/* 热力图休整日特殊格 */
+.heatmap__cell--rest {
+  background: color-mix(in oklab, var(--color-success) 38%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-success) 68%, transparent);
+}
+
+.heatmap__rest-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 10px;
+  font-size: 11.5px;
+  color: var(--color-muted);
+}
+

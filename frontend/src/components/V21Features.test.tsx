@@ -3,9 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Review, Task } from '../api/types'
 import {
   buildDailyReviewMarkdown,
-  buildObsidianNewUri,
   buildTasksIcs,
-} from '../app/exporters'
+} from '@/lib/exporters'
 import { EyeCareNotice } from './EyeCareNotice'
 import { TaskElapsedBadge } from './TaskElapsedBadge'
 
@@ -61,7 +60,7 @@ describe('Lumina 2.1 features', () => {
     expect(screen.queryByText('护眼远眺已完成')).not.toBeInTheDocument()
   })
 
-  it('exporters build valid Obsidian YAML markdown, obsidian URI, and RFC 5545 ICS', () => {
+  it('exporters build valid review YAML markdown and RFC 5545 ICS', () => {
     const review: Review = {
       date: '2026-12-07',
       exists: true,
@@ -86,7 +85,6 @@ describe('Lumina 2.1 features', () => {
     expect(md).toContain('rest_day: true')
     expect(md).toContain('focus_minutes: 50')
     expect(md).toContain('完成了 2.1 护眼升级')
-    expect(buildObsidianNewUri('2026-12-07', md)).toMatch(/^obsidian:\/\/new\?name=/)
 
     const task: Task = {
       id: 42,

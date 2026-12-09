@@ -3,8 +3,8 @@ import {
   getAmbientTone,
   subscribeAmbient,
   type AmbientTone,
-} from '../app/ambient'
-import { useMotionPreference } from '../app/motion-context'
+} from '@/stores/ambient'
+import { useMotionPreference } from '@/contexts/motion'
 
 /**
  * 主色提取氛围光（Web 桌面端）：

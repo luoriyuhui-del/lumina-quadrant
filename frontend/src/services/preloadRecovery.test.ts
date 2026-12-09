@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { installChunkPreloadRecovery } from './preloadRecovery'
+import { installChunkPreloadRecovery } from '@/services/preloadRecovery'
 
 describe('installChunkPreloadRecovery', () => {
   it('reloads once on vite:preloadError and prevents reload loops within cooldown', () => {

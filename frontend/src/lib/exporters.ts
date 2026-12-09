@@ -168,32 +168,45 @@ export function buildTasksIcs(tasks: Task[], stampDate = new Date()): string {
   return lines.join('\r\n')
 }
 
+export type DownloadResult =
+  | { ok: true; filename: string }
+  | { ok: false; reason: string }
+
 export function downloadTextFile(
   filename: string,
   content: string,
   mime = 'text/markdown;charset=utf-8',
-): void {
-  const blob = new Blob([content], { type: mime })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
-/** 尝试通过 obsidian://new 协议直接写入本地 Obsidian Vault */
-export function buildObsidianNewUri(noteName: string, content: string): string {
-  return `obsidian://new?name=${encodeURIComponent(noteName)}&content=${encodeURIComponent(content)}`
-}
-
-export function launchObsidianUri(uri: string): void {
-  const link = document.createElement('a')
-  link.href = uri
-  link.style.display = 'none'
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
+): DownloadResult {
+  try {
+    if (!filename.trim()) {
+      return { ok: false, reason: '文件名无效' }
+    }
+    if (!content) {
+      return { ok: false, reason: '导出内容为空' }
+    }
+    if (
+      typeof Blob === 'undefined' ||
+      typeof URL === 'undefined' ||
+      typeof URL.createObjectURL !== 'function'
+    ) {
+      return { ok: false, reason: '当前浏览器不支持文件下载' }
+    }
+    const blob = new Blob([content], { type: mime })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    link.style.display = 'none'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    return { ok: true, filename }
+  } catch (reason) {
+    return {
+      ok: false,
+      reason:
+        reason instanceof Error ? reason.message : '浏览器阻止了文件下载，请重试',
+    }
+  }
 }

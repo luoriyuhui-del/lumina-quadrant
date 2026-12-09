@@ -9,9 +9,12 @@ import {
 import {
   dismissToast,
   subscribeToasts,
+  toast,
   type ToastItem,
   type ToastTone,
-} from '../app/toast'
+} from '@/stores/toast'
+import { useActionGuard } from '@/hooks/useActionGuard'
+import styles from './ToastViewport.module.css'
 
 function ToastIcon({ tone }: { tone: ToastTone }) {
   if (tone === 'success') return <CheckCircle size={16} weight="fill" aria-hidden="true" />
@@ -22,7 +25,7 @@ function ToastIcon({ tone }: { tone: ToastTone }) {
 
 function ToastCard({ item }: { item: ToastItem }) {
   const [paused, setPaused] = useState(false)
-  const [actionBusy, setActionBusy] = useState(false)
+  const { busy: actionBusy, run: runGuardedAction } = useActionGuard(400)
   const remainingRef = useRef(item.durationMs)
   const startedRef = useRef(0)
 
@@ -39,35 +42,42 @@ function ToastCard({ item }: { item: ToastItem }) {
     }
   }, [item.id, paused])
 
-  async function runAction() {
-    if (!item.action || actionBusy) return
-    setActionBusy(true)
-    try {
-      await item.action.onClick()
-      dismissToast(item.id)
-    } finally {
-      setActionBusy(false)
-    }
+  function runAction() {
+    if (!item.action) return
+    const action = item.action
+    void runGuardedAction(async () => {
+      try {
+        await action.onClick()
+        dismissToast(item.id)
+      } catch (reason) {
+        toast.error(
+          `${action.label}失败`,
+          reason instanceof Error ? reason.message : '请稍后重试',
+        )
+      }
+    })
   }
 
   return (
     <div
-      className={`toast-card toast-card--${item.tone}`}
+      className={`${styles['toast-card']} ${styles[`toast-card--${item.tone}`] ?? ''}`}
       role={item.tone === 'error' ? 'alert' : 'status'}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
-      <span className="toast-card__icon">
+      <span className={styles['toast-card__icon']}>
         <ToastIcon tone={item.tone} />
       </span>
-      <div className="toast-card__body">
-        <p className="toast-card__title">{item.title}</p>
-        {item.detail && <p className="toast-card__detail">{item.detail}</p>}
+      <div className={styles['toast-card__body']}>
+        <p className={styles['toast-card__title']}>{item.title}</p>
+        {item.detail && (
+          <p className={styles['toast-card__detail']}>{item.detail}</p>
+        )}
       </div>
       {item.action && (
         <button
           type="button"
-          className="toast-card__action"
+          className={styles['toast-card__action']}
           disabled={actionBusy}
           onClick={runAction}
         >
@@ -76,7 +86,7 @@ function ToastCard({ item }: { item: ToastItem }) {
       )}
       <button
         type="button"
-        className="toast-card__close"
+        className={styles['toast-card__close']}
         aria-label="关闭通知"
         onClick={() => dismissToast(item.id)}
       >
@@ -99,7 +109,7 @@ export function ToastViewport() {
 
   return (
     <aside
-      className="toast-viewport"
+      className={styles['toast-viewport']}
       aria-label="操作反馈通知"
       aria-live="polite"
     >

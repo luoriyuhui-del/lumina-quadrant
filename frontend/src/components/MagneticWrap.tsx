@@ -1,5 +1,5 @@
 import { useRef, type PointerEvent, type ReactNode } from 'react'
-import { useMotionPreference } from '../app/motion-context'
+import { useMotionPreference } from '@/contexts/motion'
 
 interface MagneticWrapProps {
   /** 最大弹性偏移像素（建议 ≤ 8px，保持克制） */

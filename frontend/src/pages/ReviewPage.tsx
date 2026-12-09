@@ -6,10 +6,8 @@ import {
   type FormEvent,
 } from 'react'
 import {
-  ArrowSquareOut,
   CaretLeft,
   CaretRight,
-  Copy,
   DownloadSimple,
 } from '@phosphor-icons/react'
 import { useSearchParams } from 'react-router-dom'
@@ -20,15 +18,13 @@ import type {
   WeeklyReviewInput,
   WeeklyStatistics,
 } from '../api/types'
-import { useAsyncData } from '../app/useAsyncData'
+import { useAsyncData } from '@/hooks/useAsyncData'
 import {
   buildDailyReviewMarkdown,
-  buildObsidianNewUri,
   buildWeeklyReviewMarkdown,
   downloadTextFile,
-  launchObsidianUri,
-} from '../app/exporters'
-import { toast } from '../app/toast'
+} from '@/lib/exporters'
+import { toast } from '@/stores/toast'
 import {
   formatDate,
   formatRate,
@@ -36,8 +32,8 @@ import {
   shiftDate,
   todayInShanghai,
   weekStartOf,
-} from '../app/dates'
-import { formatClockTime } from '../app/timing'
+} from '@/lib/dates'
+import { formatClockTime } from '@/lib/timing'
 import { Button } from '../components/Button'
 import { MorphButton } from '../components/MorphButton'
 import { PageHeader } from '../components/PageHeader'
@@ -129,21 +125,14 @@ export function ReviewPage() {
     (signal: AbortSignal) => api.weeklyReview(weekStart, signal),
     [weekStart],
   )
+  // 按视图懒加载（日/周只请求当前激活视图，且日复盘已内嵌 restDay，进入复盘页请求数 3 → 1）
   const dailyState = useAsyncData(dailyLoader, {
     cacheKey: `review:daily:${date}`,
+    enabled: mode === 'daily',
   })
   const weeklyState = useAsyncData(weeklyLoader, {
     cacheKey: `review:weekly:${weekStart}`,
-  })
-  const restDayLoader = useCallback(
-    (signal: AbortSignal) =>
-      typeof api.restDay === 'function'
-        ? api.restDay(date, signal).catch(() => null)
-        : Promise.resolve(null),
-    [date],
-  )
-  const restDayState = useAsyncData(restDayLoader, {
-    cacheKey: `rest:${date}`,
+    enabled: mode === 'weekly',
   })
 
   const [dailyForm, setDailyForm] = useState<ReviewInput>(blankDaily)
@@ -493,8 +482,8 @@ export function ReviewPage() {
         filename: `${noteName}.md`,
         noteName,
         markdown: buildDailyReviewMarkdown(merged, {
-          restDay: restDayState.data?.active,
-          restNote: restDayState.data?.note,
+          restDay: dailyState.data.restDay?.active,
+          restNote: dailyState.data.restDay?.note,
         }),
       }
     }
@@ -517,36 +506,16 @@ export function ReviewPage() {
 
   function handleDownloadMd() {
     const payload = buildExportPayload()
-    if (!payload) return
-    downloadTextFile(payload.filename, payload.markdown)
-    toast.success('已导出 Obsidian Markdown', payload.filename)
-  }
-
-  async function handleCopyMd() {
-    const payload = buildExportPayload()
-    if (!payload) return
-    try {
-      await navigator.clipboard.writeText(payload.markdown)
-      toast.success(
-        '已复制 Markdown 到剪贴板',
-        '含 YAML 属性头，可直接粘贴进 Obsidian',
-      )
-    } catch {
-      toast.error('剪贴板写入失败', '请尝试改用「下载 .md」')
-    }
-  }
-
-  async function handleOpenObsidian() {
-    const payload = buildExportPayload()
-    if (!payload) return
-    const uri = buildObsidianNewUri(payload.noteName, payload.markdown)
-    if (uri.length > 7500) {
-      await handleCopyMd()
-      toast.info('复盘内容较长，已自动复制到剪贴板', '打开 Obsidian 粘贴即可')
+    if (!payload) {
+      toast.info('当前复盘尚未加载完成', '请稍候再试')
       return
     }
-    launchObsidianUri(uri)
-    toast.info('正在唤起本地 Obsidian', payload.noteName)
+    const result = downloadTextFile(payload.filename, payload.markdown)
+    if (result.ok) {
+      toast.success('下载成功', `已导出 ${result.filename}`)
+    } else {
+      toast.error('下载失败', result.reason)
+    }
   }
 
   return (
@@ -612,37 +581,17 @@ export function ReviewPage() {
         </div>
 
         {!loading && !error && (dailyState.data || weeklyState.data) && (
-          <div className="review-export-bar" aria-label="Obsidian 导出">
-            <Button
-              variant="text"
-              className="has-tooltip"
-              onClick={handleDownloadMd}
-              data-tooltip="下载带 YAML 属性头的 .md 文件"
-              data-tooltip-pos="bottom"
-            >
-              <DownloadSimple size={15} aria-hidden="true" />
-              下载 .md
-            </Button>
-            <Button
-              variant="text"
-              className="has-tooltip"
-              onClick={handleCopyMd}
-              data-tooltip="复制完整 Obsidian Markdown"
-              data-tooltip-pos="bottom"
-            >
-              <Copy size={15} aria-hidden="true" />
-              复制 MD
-            </Button>
+          <div className="review-export-bar" aria-label="Markdown 导出">
             <Button
               variant="secondary"
               className="has-tooltip"
-              onClick={handleOpenObsidian}
-              data-tooltip="通过 obsidian:// 协议直写本地仓库"
+              onClick={handleDownloadMd}
+              data-tooltip="下载 Markdown 复盘文件（.md）"
               data-tooltip-pos="bottom"
               data-tooltip-align="end"
             >
-              <ArrowSquareOut size={15} aria-hidden="true" />
-              写入 Obsidian
+              <DownloadSimple size={15} aria-hidden="true" />
+              下载 .md
             </Button>
           </div>
         )}

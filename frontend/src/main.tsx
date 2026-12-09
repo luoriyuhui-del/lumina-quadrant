@@ -2,8 +2,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
-import { MotionProvider } from './app/MotionContext'
-import { installChunkPreloadRecovery } from './app/preloadRecovery'
+import { MotionProvider } from '@/contexts/motion'
+import { installChunkPreloadRecovery } from '@/services/preloadRecovery'
 import { ErrorBoundary } from './components/ErrorBoundary'
 
 installChunkPreloadRecovery()

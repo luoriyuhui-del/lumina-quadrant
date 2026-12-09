@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Plus, Sparkle, Stop } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
-import { shiftDate, todayInShanghai } from '../app/dates'
-import { setAmbientTone } from '../app/ambient'
-import { toast } from '../app/toast'
+import { shiftDate, todayInShanghai } from '@/lib/dates'
+import { setAmbientTone } from '@/stores/ambient'
+import { toast } from '@/stores/toast'
 import type {
   Quadrant,
   ReviewDraftResult,

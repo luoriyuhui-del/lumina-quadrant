@@ -1,5 +1,5 @@
 import type { Review, Trends } from '../api/types'
-import { formatDate, shiftDate } from '../app/dates'
+import { formatDate, shiftDate } from '@/lib/dates'
 
 const dailyQuotes = [
   '先做那件让明天轻松一点的事。',

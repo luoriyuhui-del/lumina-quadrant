@@ -1,0 +1,480 @@
+/* ============================================================
+   Lumina Quadrant 2.1 · Phase 1 个性化微交互与动效治理
+   ============================================================ */
+
+@property --lumina-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes lumina-conic-spin {
+  to {
+    --lumina-angle: 360deg;
+  }
+}
+
+@keyframes lumina-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes lumina-morph-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  45% {
+    transform: translateX(5px);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+}
+
+@keyframes lumina-morph-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes lumina-stage-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lumina-underline-in {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ---------- 锥形渐变动态边框（AI 眉批 / 运行中专注专属） ---------- */
+.conic-glow {
+  position: relative;
+  border: 1.5px solid transparent;
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  animation: lumina-conic-spin 4.8s linear infinite;
+}
+
+.conic-glow--ai {
+  background-image:
+    linear-gradient(var(--color-paper-2), var(--color-paper-2)),
+    conic-gradient(
+      from var(--lumina-angle),
+      var(--color-ai-rule) 0deg,
+      var(--color-ai-rule) 225deg,
+      var(--color-ai) 295deg,
+      var(--color-accent) 338deg,
+      var(--color-ai-rule) 360deg
+    );
+}
+
+.conic-glow--focus {
+  padding: 10px 26px;
+  border-radius: 999px;
+  background-image:
+    linear-gradient(var(--color-paper-2), var(--color-paper-2)),
+    conic-gradient(
+      from var(--lumina-angle),
+      var(--color-rule) 0deg,
+      var(--color-rule) 210deg,
+      var(--color-accent) 290deg,
+      var(--color-ai) 340deg,
+      var(--color-rule) 360deg
+    );
+}
+
+/* ---------- 1200ms 顶中点顺时针描边长按确定按钮 ---------- */
+.hold-confirm {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-muted);
+  font-family: inherit;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  overflow: visible;
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.hold-confirm--sm {
+  min-height: 28px;
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+.hold-confirm--md {
+  min-height: 36px;
+  padding: 8px 15px;
+  font-size: 13px;
+}
+
+.hold-confirm--danger {
+  color: var(--color-error);
+  background: rgba(240, 149, 149, 0.08);
+}
+
+:root[data-theme='light'] .hold-confirm--danger {
+  color: #b53f3a;
+  background: rgba(181, 63, 58, 0.08);
+}
+
+.hold-confirm--secondary {
+  color: var(--color-ink-2);
+  background: var(--color-paper-3);
+}
+
+.hold-confirm--text {
+  color: var(--color-muted);
+  background: transparent;
+}
+
+.hold-confirm:hover:not(:disabled) {
+  background: var(--color-paper-3);
+}
+
+.hold-confirm--danger:hover:not(:disabled) {
+  background: rgba(240, 149, 149, 0.16);
+}
+
+.hold-confirm.is-holding {
+  transform: scale(0.97);
+}
+
+.hold-confirm:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.hold-confirm__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.hold-confirm__track {
+  stroke: var(--color-rule);
+  opacity: 0.65;
+}
+
+.hold-confirm--danger .hold-confirm__track {
+  stroke: rgba(240, 149, 149, 0.35);
+}
+
+.hold-confirm__progress {
+  stroke: var(--color-accent);
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transition: stroke-dashoffset 180ms ease-out;
+}
+
+.hold-confirm--danger .hold-confirm__progress {
+  stroke: var(--color-error);
+}
+
+:root[data-theme='light'] .hold-confirm--danger .hold-confirm__progress {
+  stroke: #b53f3a;
+}
+
+.hold-confirm.is-holding .hold-confirm__progress {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset var(--hold-duration, 1200ms) linear;
+}
+
+.hold-confirm__content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hold-confirm__icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ---------- 形变提交按钮 ---------- */
+.morph-button {
+  position: relative;
+  overflow: hidden;
+  transition:
+    border-radius 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    padding 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 160ms var(--ease-out);
+}
+
+.morph-button--loading {
+  border-radius: var(--radius-pill);
+}
+
+.morph-button--success {
+  background: var(--color-success) !important;
+  border-color: var(--color-success) !important;
+  color: #10241b !important;
+}
+
+.morph-button--error {
+  animation: lumina-morph-shake 340ms ease;
+}
+
+.morph-button__inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  animation: lumina-morph-pop 170ms var(--ease-out);
+}
+
+.morph-button__spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  border: 1.8px solid currentColor;
+  border-right-color: transparent;
+  animation: lumina-spin 640ms linear infinite;
+}
+
+
+/* ---------- 一键静谧模式全局降级（保留长按安全进度条） ---------- */
+:root[data-motion='calm'] .conic-glow {
+  animation: none !important;
+  border-color: var(--color-ai-rule);
+  background-image: none;
+}
+
+:root[data-motion='calm'] .hold-confirm.is-holding {
+  transform: none;
+}
+
+:root[data-motion='calm'] .view-stage-enter,
+:root[data-motion='calm'] .morph-button__inner,
+:root[data-motion='calm'] .morph-button--error,
+:root[data-motion='calm'] .breadcrumb__underline {
+  animation: none !important;
+}
+
+:root[data-motion='calm'] .view-switch__thumb {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conic-glow {
+    animation: none !important;
+    border-color: var(--color-ai-rule);
+    background-image: none;
+  }
+
+  /* 长按安全进度条属于功能性反馈，保留其线性时长以确保防误触可用 */
+  .hold-confirm.is-holding .hold-confirm__progress {
+    transition: stroke-dashoffset var(--hold-duration, 1200ms) linear !important;
+  }
+}
+
+/* ============================================================
+   Lumina Quadrant 2.1 · Phase 2 门面叙事、桌面质感与旋钮/叠卡/横滑
+   ============================================================ */
+
+
+/* ---------- 磁吸按钮包装器 ---------- */
+.magnetic-wrap {
+  display: inline-flex;
+  will-change: transform;
+  transition: transform 280ms cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+.magnetic-wrap--block {
+  display: flex;
+  width: 100%;
+}
+
+.magnetic-wrap--block > .button {
+  width: 100%;
+}
+
+
+/* ---------- Phase 2 静谧模式与系统减动效降级 ---------- */
+:root[data-motion='calm'] .parallax-card__glow {
+  display: none;
+}
+
+:root[data-motion='calm'] .toast-card,
+:root[data-motion='calm'] .has-tooltip[data-tooltip]::after {
+  animation: none !important;
+  transition: opacity 100ms ease !important;
+}
+
+:root[data-motion='calm'] .magnetic-wrap,
+:root[data-motion='calm'] .login-parallax__grid,
+:root[data-motion='calm'] .login-parallax__axis,
+:root[data-motion='calm'] .login-parallax__orb,
+:root[data-motion='calm'] .parallax-card,
+:root[data-motion='calm'] .parallax-card__body,
+:root[data-motion='calm'] .parallax-card__icon,
+:root[data-motion='calm'] .hover-char {
+  transform: none !important;
+  transition: none !important;
+  animation: none !important;
+}
+
+:root[data-motion='calm'] .scroll-reveal__seg {
+  opacity: 1 !important;
+}
+
+/* ==========================================================================
+   Phase 3 · 主色提取氛围光 & 滚动透视列表（克制护眼 · 静谧模式自动降级）
+   ========================================================================== */
+
+.main {
+  position: relative;
+}
+
+.ambient-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 280px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.78;
+  transition: background 720ms ease, opacity 480ms ease;
+}
+
+.main-content {
+  position: relative;
+  z-index: 1;
+}
+
+.ambient-glow--neutral {
+  background: radial-gradient(
+    ellipse 62% 72% at 50% -26%,
+    color-mix(in oklab, var(--color-accent) 9%, transparent) 0%,
+    transparent 74%
+  );
+}
+
+.ambient-glow--Q1 {
+  background: radial-gradient(
+    ellipse 65% 74% at 46% -24%,
+    color-mix(in oklab, var(--q1) 12%, transparent) 0%,
+    transparent 74%
+  );
+}
+
+.ambient-glow--Q2 {
+  background: radial-gradient(
+    ellipse 65% 74% at 50% -24%,
+    color-mix(in oklab, var(--q2) 13%, transparent) 0%,
+    transparent 74%
+  );
+}
+
+.ambient-glow--Q3 {
+  background: radial-gradient(
+    ellipse 65% 74% at 54% -24%,
+    color-mix(in oklab, var(--q3) 12%, transparent) 0%,
+    transparent 74%
+  );
+}
+
+.ambient-glow--Q4 {
+  background: radial-gradient(
+    ellipse 65% 74% at 50% -24%,
+    color-mix(in oklab, var(--q4) 11%, transparent) 0%,
+    transparent 74%
+  );
+}
+
+.ambient-glow--focus {
+  background: radial-gradient(
+    ellipse 68% 76% at 50% -22%,
+    color-mix(in oklab, var(--color-accent) 14%, transparent) 0%,
+    transparent 76%
+  );
+}
+
+.ambient-glow--ai {
+  background: radial-gradient(
+    ellipse 70% 78% at 50% -22%,
+    color-mix(in oklab, var(--color-ai) 15%, transparent) 0%,
+    color-mix(in oklab, var(--color-accent) 5%, transparent) 44%,
+    transparent 78%
+  );
+}
+
+:root[data-theme='light'] .ambient-glow {
+  opacity: 0.58;
+}
+
+.perspective-list {
+  perspective: 1100px;
+}
+
+.perspective-list [data-perspective-item] {
+  transform: perspective(1100px)
+    rotateX(var(--p-tilt, 0deg))
+    scale(var(--p-scale, 1));
+  opacity: var(--p-opacity, 1);
+  transform-origin: center center;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+  will-change: transform, opacity;
+}
+
+.perspective-list.is-calm [data-perspective-item],
+:root[data-motion='calm'] .perspective-list [data-perspective-item] {
+  transform: none !important;
+  opacity: 1 !important;
+  transition: none !important;
+}
+
+:root[data-motion='calm'] .ambient-glow {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Lumina Quadrant 2.1 · 行内正计时、20-20-20 护眼、休整日、黄金心流与导出
+   ========================================================================== */
+

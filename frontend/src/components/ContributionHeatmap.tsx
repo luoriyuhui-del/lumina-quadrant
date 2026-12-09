@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { TrendDay } from '../api/types'
+import type { HeatmapDay } from '../api/types'
 
 const DAY_MS = 86_400_000
 /** 格子边长按容器宽度算：保持正方形，最小 11、最大 18，都不够就横向滚动。 */
@@ -25,7 +25,7 @@ export function ContributionHeatmap({
   items,
   endDate,
 }: {
-  items: TrendDay[]
+  items: Pick<HeatmapDay, 'date' | 'completedCount' | 'reviewed' | 'restDay'>[]
   endDate: string
 }) {
   const byDate = new Map(items.map((item) => [item.date, item]))

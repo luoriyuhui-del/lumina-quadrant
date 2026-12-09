@@ -6,7 +6,7 @@ import {
   buildWaveEnvelope,
   smoothWaveBars,
   WAVE_SMOOTHING_FACTOR,
-} from '../app/voiceCapture'
+} from '@/services/voiceCapture'
 import { MorningBriefingCard } from './MorningBriefingCard'
 import { CaptureBar } from './CaptureBar'
 

@@ -2,10 +2,10 @@ import { X } from '@phosphor-icons/react'
 import { Button } from './Button'
 
 const rows: [string, string][] = [
-  ['N', '把光标放进捕捉条'],
+  ['N', '把光标放进速记捕捉条'],
   ['Shift + N', '打开完整的新建表单'],
   ['Alt + 1…4', '跳到第 1~4 象限'],
-  ['F', '聚焦当前象限 / 退出聚焦'],
+  ['V', '切换网格 / 列表视图'],
   ['[', '收起 / 展开侧栏'],
   ['Enter', '在捕捉条里提交'],
   ['?', '打开 / 关闭这份说明'],

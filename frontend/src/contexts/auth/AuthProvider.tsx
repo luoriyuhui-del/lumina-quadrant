@@ -5,11 +5,11 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { api, isAbortError } from '../api/client'
-import type { User } from '../api/types'
-import { AuthContext } from './auth-context'
-import { broadcastAuthEvent, subscribeAuthEvents } from './authSync'
-import { clearQueryCache } from './queryCache'
+import { api, isAbortError } from '@/api/client'
+import type { User } from '@/api/types'
+import { broadcastAuthEvent, subscribeAuthEvents } from '@/services/authSync'
+import { clearQueryCache } from '@/stores/queryCache'
+import { AuthContext } from './context'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)

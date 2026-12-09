@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowCounterClockwise,
   CaretLeft,
@@ -19,23 +19,24 @@ import {
 } from '@phosphor-icons/react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api, ApiError, isNetworkError } from '../api/client'
-import { useAuth } from './auth-context'
-import { useMotionPreference } from './motion-context'
-import { setAmbientTone } from './ambient'
+import { useAuth } from '@/contexts/auth'
+import { useMotionPreference } from '@/contexts/motion'
+import { useActionGuard } from '@/hooks/useActionGuard'
+import { setAmbientTone } from '@/stores/ambient'
 import {
   flushOfflineOutbox,
   listOfflineTasks,
   removeOfflineTask,
   subscribeOfflineOutbox,
   type OfflineTaskEntry,
-} from './offlineOutbox'
+} from '@/services/offlineOutbox'
 import {
   startRealtimeSync,
   stopRealtimeSync,
   subscribeSyncState,
   type SyncConnectionState,
-} from './realtimeSync'
-import { toast } from './toast'
+} from '@/services/realtimeSync'
+import { toast } from '@/stores/toast'
 import { AmbientGlow } from '../components/AmbientGlow'
 import { Button } from '../components/Button'
 import { AiStatusPopover } from '../components/AiStatusPopover'
@@ -75,26 +76,30 @@ export function AppShell() {
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsed)
   const [syncState, setSyncState] = useState<SyncConnectionState>('idle')
   const [outboxTick, setOutboxTick] = useState(0)
-  const [flushingOutbox, setFlushingOutbox] = useState(false)
+  const { busy: flushingOutbox, run: runGuardedOutboxFlush } =
+    useActionGuard(400)
   const [outboxOpen, setOutboxOpen] = useState(false)
   const contentRef = useRef<HTMLElement>(null)
   const location = useLocation()
   const navigate = useNavigate()
   const { user, logout, resetDemo } = useAuth()
+  const userId = user?.id
   const { calmMode, toggleCalmMode } = useMotionPreference()
-  // outboxTick 变化时实时读取当前用户离线队列（React 19 无冗余 effect setState）
-  const offlineItems: OfflineTaskEntry[] =
-    outboxTick >= 0 ? listOfflineTasks(user?.id) : []
+  // 仅在 outboxTick 或 userId 变化时读取 localStorage，避免每次渲染重复 JSON.parse
+  const offlineItems: OfflineTaskEntry[] = useMemo(() => {
+    void outboxTick
+    return listOfflineTasks(userId)
+  }, [outboxTick, userId])
 
   const runOutboxFlush = useCallback(
     async (silent = true) => {
-      if (!user?.id) return
+      if (!userId) return
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return
-      setFlushingOutbox(true)
-      try {
+      await runGuardedOutboxFlush(async () => {
         const res = await flushOfflineOutbox(
-          user.id,
-          (payload) => api.createTask(payload),
+          userId,
+          (payload, idempotencyKey) =>
+            api.createTask(payload, { idempotencyKey }),
           isNetworkError,
           (reason) => reason instanceof ApiError && reason.status === 401,
         )
@@ -103,11 +108,9 @@ export function AppShell() {
         } else if (!silent && res.remaining > 0) {
           toast.info('仍有任务待同步', '请检查网络后再次点击同步')
         }
-      } finally {
-        setFlushingOutbox(false)
-      }
+      })
     },
-    [user?.id],
+    [runGuardedOutboxFlush, userId],
   )
 
   useEffect(() => {
@@ -120,7 +123,8 @@ export function AppShell() {
       setOutboxTick((v) => v + 1)
     })
     const unsubSyncState = subscribeSyncState(setSyncState)
-    const stopSync = startRealtimeSync(uid)
+    // 延迟 800ms 建连 SSE，避免在首屏刷新瞬间抢占 HTTP/1.1 的 6 并发连接槽
+    const stopSync = startRealtimeSync(uid, 800)
 
     const initFlushTimer = window.setTimeout(() => {
       void runOutboxFlush(true)
@@ -257,12 +261,12 @@ export function AppShell() {
 
         <button
           type="button"
-          className="sidebar__toggle has-tooltip"
+          className={`sidebar__toggle${collapsed ? ' has-tooltip' : ''}`}
           onClick={() => setCollapsed((current) => !current)}
           aria-expanded={!collapsed}
           aria-controls="main-navigation"
           aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
-          data-tooltip={collapsed ? '展开侧栏（[）' : '收起侧栏（[）'}
+          data-tooltip={collapsed ? '展开侧栏（[）' : undefined}
           data-tooltip-pos="right"
         >
           {collapsed ? (
@@ -299,7 +303,7 @@ export function AppShell() {
           </div>
         )}
 
-        <AiStatusPopover />
+        <AiStatusPopover collapsed={collapsed} />
 
         <div className="sidebar__foot">
           <span className="sidebar__user">
@@ -313,6 +317,7 @@ export function AppShell() {
                     : '跨端同步连接中'
               }
               data-tooltip-pos="top"
+              data-tooltip-align="start"
               aria-hidden="true"
             />
             <strong>{user?.displayName || user?.username}</strong>
@@ -329,7 +334,8 @@ export function AppShell() {
                   : '开启静谧模式，减弱装饰动效'
               }
               data-tooltip={calmMode ? '静谧模式（已开启）' : '开启静谧模式'}
-              data-tooltip-pos="top"
+              data-tooltip-pos={collapsed ? 'right' : 'top'}
+              data-tooltip-align={collapsed ? undefined : 'start'}
             >
               {calmMode ? (
                 <Leaf size={15} aria-hidden="true" />
@@ -347,7 +353,8 @@ export function AppShell() {
                 theme === 'dark' ? '切换到纸本主题' : '切换到墨色主题'
               }
               data-tooltip={theme === 'dark' ? '切换纸本浅色' : '切换墨色深色'}
-              data-tooltip-pos="top"
+              data-tooltip-pos={collapsed ? 'right' : 'top'}
+              data-tooltip-align={collapsed ? undefined : 'start'}
             >
               {theme === 'dark' ? (
                 <Sun size={15} aria-hidden="true" />
@@ -362,7 +369,8 @@ export function AppShell() {
               onClick={signOut}
               aria-label="退出登录"
               data-tooltip="退出登录"
-              data-tooltip-pos="top"
+              data-tooltip-pos={collapsed ? 'right' : 'top'}
+              data-tooltip-align={collapsed ? undefined : 'start'}
             >
               <SignOut size={15} aria-hidden="true" />
             </Button>
@@ -372,80 +380,85 @@ export function AppShell() {
 
       <div className="main">
         <AmbientGlow />
-        <main
-          ref={contentRef}
-          className={`main-content ${
-            location.pathname === '/tasks' ? 'main-content--board' : ''
-          }`}
-        >
-          <EditorialBreadcrumb />
-          {(syncState === 'offline' || offlineItems.length > 0) && (
-            <div className="sync-strip" role="status">
-              <div className="sync-strip__main">
-                {syncState === 'offline' ? (
-                  <CloudSlash size={14} aria-hidden="true" />
-                ) : (
-                  <CloudCheck size={14} aria-hidden="true" />
-                )}
-                <span className="sync-strip__text">
-                  {syncState === 'offline'
-                    ? `离线模式${offlineItems.length > 0 ? ` · ${offlineItems.length} 条速记待联网同步` : ' · 速记将自动暂存本地'}`
-                    : `${offlineItems.length} 条离线速记待同步`}
-                </span>
-              </div>
-              <div className="sync-strip__actions">
-                {offlineItems.length > 0 && (
-                  <>
-                    <button
-                      type="button"
-                      className="sync-strip__btn"
-                      onClick={() => setOutboxOpen((v) => !v)}
-                    >
-                      {outboxOpen ? '收起队列' : '查看队列'}
-                    </button>
-                    {syncState !== 'offline' && (
+        <main ref={contentRef} className="main-scroll">
+          <div
+            className={`main-content ${
+              location.pathname === '/tasks' ? 'main-content--board' : ''
+            }`}
+          >
+            <EditorialBreadcrumb />
+            {(syncState === 'offline' || offlineItems.length > 0) && (
+              <div className="sync-strip" role="status">
+                <div className="sync-strip__main">
+                  {syncState === 'offline' ? (
+                    <CloudSlash size={14} aria-hidden="true" />
+                  ) : (
+                    <CloudCheck size={14} aria-hidden="true" />
+                  )}
+                  <span className="sync-strip__text">
+                    {syncState === 'offline'
+                      ? `离线模式${offlineItems.length > 0 ? ` · ${offlineItems.length} 条速记待联网同步` : ' · 速记将自动暂存本地'}`
+                      : `${offlineItems.length} 条离线速记待同步`}
+                  </span>
+                </div>
+                <div className="sync-strip__actions">
+                  {offlineItems.length > 0 && (
+                    <>
                       <button
                         type="button"
-                        className="sync-strip__btn sync-strip__btn--primary"
-                        disabled={flushingOutbox}
-                        onClick={() => void runOutboxFlush(false)}
+                        className="sync-strip__btn"
+                        onClick={() => setOutboxOpen((v) => !v)}
                       >
-                        {flushingOutbox ? '同步中…' : '立即同步'}
+                        {outboxOpen ? '收起队列' : '查看队列'}
                       </button>
-                    )}
-                  </>
+                      {syncState !== 'offline' && (
+                        <button
+                          type="button"
+                          className="sync-strip__btn sync-strip__btn--primary"
+                          disabled={flushingOutbox}
+                          onClick={() => void runOutboxFlush(false)}
+                        >
+                          {flushingOutbox ? '同步中…' : '立即同步'}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+                {outboxOpen && offlineItems.length > 0 && user?.id && (
+                  <ul className="sync-outbox-list">
+                    {offlineItems.map((entry) => (
+                      <li key={entry.localId} className="sync-outbox-item">
+                        <span className="sync-outbox-item__title">
+                          {entry.payload.title}
+                          {entry.lastError && (
+                            <em className="sync-outbox-item__err">
+                              （{entry.lastError}）
+                            </em>
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          className="sync-outbox-item__del"
+                          aria-label={`移除离线速记 ${entry.payload.title}`}
+                          onClick={() =>
+                            removeOfflineTask(user.id, entry.localId)
+                          }
+                        >
+                          <Trash size={12} aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </div>
-              {outboxOpen && offlineItems.length > 0 && user?.id && (
-                <ul className="sync-outbox-list">
-                  {offlineItems.map((entry) => (
-                    <li key={entry.localId} className="sync-outbox-item">
-                      <span className="sync-outbox-item__title">
-                        {entry.payload.title}
-                        {entry.lastError && (
-                          <em className="sync-outbox-item__err">（{entry.lastError}）</em>
-                        )}
-                      </span>
-                      <button
-                        type="button"
-                        className="sync-outbox-item__del"
-                        aria-label={`移除离线速记 ${entry.payload.title}`}
-                        onClick={() => removeOfflineTask(user.id, entry.localId)}
-                      >
-                        <Trash size={12} aria-hidden="true" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-          <ErrorBoundary scope="route" resetKey={location.pathname}>
-            <Outlet />
-          </ErrorBoundary>
+            )}
+            <ErrorBoundary scope="route" resetKey={location.pathname}>
+              <Outlet />
+            </ErrorBoundary>
+          </div>
         </main>
         <footer className="app-footer">
-          <span>Lumina Quadrant 2.0 · 数据自主掌控 · 开放协议 AI 引擎</span>
+          <span>Lumina Quadrant 2.3 · 数据自主掌控 · 开放协议 AI 引擎</span>
           <span>墨色 / 纸本编辑部设计体系</span>
         </footer>
       </div>

@@ -1,5 +1,6 @@
 import { CaretRight, House } from '@phosphor-icons/react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import styles from './EditorialBreadcrumb.module.css'
 
 interface Crumb {
   label: string
@@ -51,28 +52,37 @@ export function EditorialBreadcrumb() {
   }
 
   return (
-    <nav className="breadcrumb" aria-label="当前位置">
-      <ol className="breadcrumb__list">
+    <nav className={styles.breadcrumb} aria-label="当前位置">
+      <ol className={styles['breadcrumb__list']}>
         {crumbs.map((crumb, index) => {
           const isLast = index === crumbs.length - 1
           return (
-            <li key={`${crumb.label}-${index}`} className="breadcrumb__item">
+            <li
+              key={`${crumb.label}-${index}`}
+              className={styles['breadcrumb__item']}
+            >
               {index > 0 && (
                 <CaretRight
                   size={11}
-                  className="breadcrumb__sep"
+                  className={styles['breadcrumb__sep']}
                   aria-hidden="true"
                 />
               )}
               {crumb.to && !isLast ? (
-                <Link to={crumb.to} className="breadcrumb__link">
+                <Link to={crumb.to} className={styles['breadcrumb__link']}>
                   {index === 0 && <House size={12} aria-hidden="true" />}
                   <span>{crumb.label}</span>
                 </Link>
               ) : (
-                <span className="breadcrumb__current" aria-current="page">
+                <span
+                  className={styles['breadcrumb__current']}
+                  aria-current="page"
+                >
                   <span>{crumb.label}</span>
-                  <span className="breadcrumb__underline" aria-hidden="true" />
+                  <span
+                    className={styles['breadcrumb__underline']}
+                    aria-hidden="true"
+                  />
                 </span>
               )}
             </li>

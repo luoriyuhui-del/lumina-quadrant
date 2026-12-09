@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash, X } from '@phosphor-icons/react'
 import { api, ApiError } from '../api/client'
-import { toast } from '../app/toast'
+import { normalizeTaskTitle, validateTaskTitle } from '@/lib/taskValidation'
+import { toast } from '@/stores/toast'
 import type {
   DuePreset,
   Quadrant,
@@ -88,6 +89,7 @@ export function TaskDialog({
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
 
   useEffect(() => {
     if (open && !ref.current?.open) {
@@ -141,8 +143,12 @@ export function TaskDialog({
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!form.title.trim()) {
-      setFieldErrors({ title: '请输入任务标题。' })
+    if (savingRef.current) return
+    const titleError = validateTaskTitle(form.title, {
+      emptyMessage: '请输入任务标题。',
+    })
+    if (titleError) {
+      setFieldErrors({ title: titleError })
       titleRef.current?.focus()
       return
     }
@@ -154,13 +160,15 @@ export function TaskDialog({
       setFieldErrors({ subtasks: '子任务标题不能为空。' })
       return
     }
+    savingRef.current = true
     setSaving(true)
     setError(null)
     setFieldErrors({})
     try {
+      const normalizedTitle = normalizeTaskTitle(form.title)
       const input: TaskInput = {
         ...form,
-        title: form.title.trim(),
+        title: normalizedTitle,
         notes: form.notes?.trim() || null,
         firstStep: form.firstStep?.trim() || null,
         plannedDate: form.due.date,
@@ -193,6 +201,7 @@ export function TaskDialog({
         setError('保存失败，请稍后重试。')
       }
     } finally {
+      savingRef.current = false
       setSaving(false)
     }
   }

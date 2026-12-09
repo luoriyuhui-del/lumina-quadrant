@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.luminaquadrant.auth.OwnerAccountInitializer;
+import com.luminaquadrant.auth.TestAuthCookieHelper;
 import com.luminaquadrant.auth.UserEntity;
 import com.luminaquadrant.auth.UserMapper;
 import com.luminaquadrant.focus.FocusSessionMapper;
@@ -19,6 +20,7 @@ import com.luminaquadrant.review.DailyReviewMapper;
 import com.luminaquadrant.review.WeeklyReviewMapper;
 import com.luminaquadrant.task.TaskEntity;
 import com.luminaquadrant.task.TaskMapper;
+import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.util.List;
 import javax.sql.DataSource;
@@ -29,7 +31,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -89,24 +90,25 @@ class AiControllerIntegrationTest {
 
   @Test
   void statusCaptureAndUnstuckWorkEndToEnd() throws Exception {
-    MockHttpSession session = login();
+    Cookie authCookie = loginCookie();
 
     mockMvc
-        .perform(get("/api/ai/status").session(session))
+        .perform(get("/api/ai/status").cookie(authCookie))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.enabled").value(true))
-        .andExpect(jsonPath("$.engineMode").value("DEMO_FALLBACK"));
+        .andExpect(jsonPath("$.code").value(200))
+        .andExpect(jsonPath("$.data.enabled").value(true))
+        .andExpect(jsonPath("$.data.engineMode").value("DEMO_FALLBACK"));
 
     mockMvc
         .perform(
             post("/api/ai/capture-parse")
-                .session(session)
+                .cookie(authCookie)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"input\":\"今晚前把评审稿发出去，另外这周学一下 Redis\"}"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items.length()").value(2))
-        .andExpect(jsonPath("$.items[0].quadrant").value("Q1"))
-        .andExpect(jsonPath("$.items[1].quadrant").value("Q2"));
+        .andExpect(jsonPath("$.data.items.length()").value(2))
+        .andExpect(jsonPath("$.data.items[0].quadrant").value("Q1"))
+        .andExpect(jsonPath("$.data.items[1].quadrant").value("Q2"));
 
     TaskEntity stuck = new TaskEntity();
     stuck.setId(33L);
@@ -121,38 +123,38 @@ class AiControllerIntegrationTest {
     mockMvc
         .perform(
             post("/api/ai/tasks/33/unstuck")
-                .session(session)
+                .cookie(authCookie)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"userNote\":\"不知道先改哪个文件\"}"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.microSteps.length()").value(3))
-        .andExpect(jsonPath("$.strategicAction").value("KEEP"));
+        .andExpect(jsonPath("$.data.microSteps.length()").value(3))
+        .andExpect(jsonPath("$.data.strategicAction").value("KEEP"));
 
     mockMvc
-        .perform(get("/api/ai/morning-briefing?date=2026-12-07").session(session))
+        .perform(get("/api/ai/morning-briefing?date=2026-12-07").cookie(authCookie))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.exists").value(false));
+        .andExpect(jsonPath("$.data.exists").value(false));
 
     mockMvc
         .perform(
             post("/api/ai/morning-briefing")
-                .session(session)
+                .cookie(authCookie)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"date\":\"2026-12-07\",\"forceRefresh\":true}"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.exists").value(true))
-        .andExpect(jsonPath("$.tier").value("QUIET_YESTERDAY"));
+        .andExpect(jsonPath("$.data.exists").value(true))
+        .andExpect(jsonPath("$.data.tier").value("QUIET_YESTERDAY"));
   }
 
   @Test
   void streamsDailyAndWeeklyReviewEventsOverSse() throws Exception {
-    MockHttpSession session = login();
+    Cookie authCookie = loginCookie();
 
     MvcResult dailyAsync =
         mockMvc
             .perform(
                 post("/api/ai/reviews/daily/stream")
-                    .session(session)
+                    .cookie(authCookie)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"date\":\"2026-12-02\"}"))
             .andExpect(request().asyncStarted())
@@ -171,7 +173,7 @@ class AiControllerIntegrationTest {
         mockMvc
             .perform(
                 post("/api/ai/reviews/weekly/stream")
-                    .session(session)
+                    .cookie(authCookie)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"date\":\"2026-12-02\"}"))
             .andExpect(request().asyncStarted())
@@ -200,6 +202,7 @@ class AiControllerIntegrationTest {
     String token =
         new ObjectMapper()
             .readTree(loginResult.getResponse().getContentAsString())
+            .path("data")
             .path("token")
             .asString();
     assertThat(token).isNotBlank();
@@ -225,7 +228,7 @@ class AiControllerIntegrationTest {
     assertThat(dailyBody).contains("event:meta", "event:delta", "event:done", "wentWell");
   }
 
-  private MockHttpSession login() throws Exception {
+  private Cookie loginCookie() throws Exception {
     MvcResult result =
         mockMvc
             .perform(
@@ -234,6 +237,6 @@ class AiControllerIntegrationTest {
                     .content("{\"username\":\"owner\",\"password\":\"correct-password\"}"))
             .andExpect(status().isOk())
             .andReturn();
-    return (MockHttpSession) result.getRequest().getSession(false);
+    return TestAuthCookieHelper.extractAccessCookie(result);
   }
 }

@@ -24,4 +24,11 @@ public class TrendsController {
       @RequestParam(defaultValue = "7") int days) {
     return ResponseEntity.ok(trendsService.get(principal.getId(), days));
   }
+
+  @GetMapping("/heatmap")
+  public ResponseEntity<HeatmapResponse> heatmap(
+      @AuthenticationPrincipal OwnerPrincipal principal,
+      @RequestParam(defaultValue = "365") int days) {
+    return ResponseEntity.ok(trendsService.heatmap(principal.getId(), days));
+  }
 }

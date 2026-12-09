@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.luminaquadrant.common.api.ApiException;
+import com.luminaquadrant.common.api.TraceIdFilter;
+import jakarta.servlet.http.Cookie;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,7 +20,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -51,7 +52,7 @@ class AuthIntegrationTest {
     mockMvc
         .perform(get("/api/auth/me"))
         .andExpect(status().isUnauthorized())
-        .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        .andExpect(jsonPath("$.code").value(401));
   }
 
   @Test
@@ -62,7 +63,7 @@ class AuthIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"owner\",\"password\":\"wrong\"}"))
         .andExpect(status().isUnauthorized())
-        .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+        .andExpect(jsonPath("$.code").value(401));
 
     mockMvc
         .perform(
@@ -70,35 +71,40 @@ class AuthIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"\",\"password\":\"\"}"))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.code").value(400))
         .andExpect(jsonPath("$.details.username").exists());
   }
 
   @Test
-  void loginMeAndLogoutUseOneSession() throws Exception {
+  void loginMeAndLogoutUseStatelessHttpOnlyCookie() throws Exception {
     MvcResult login =
         mockMvc
             .perform(
                 post("/api/auth/login")
+                    .header(AuthCookieService.CLIENT_TYPE_HEADER, "web")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"username\":\"owner\",\"password\":\"correct-password\"}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.id").value(1))
-            .andExpect(jsonPath("$.username").value("owner"))
+            .andExpect(jsonPath("$.code").value(200))
+            .andExpect(jsonPath("$.traceId").isNotEmpty())
+            .andExpect(jsonPath("$.data.id").value(1))
+            .andExpect(jsonPath("$.data.username").value("owner"))
+            .andExpect(jsonPath("$.data.token").doesNotExist())
             .andReturn();
 
-    MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+    Cookie authCookie = TestAuthCookieHelper.extractAccessCookie(login);
     mockMvc
-        .perform(get("/api/auth/me").session(session))
+        .perform(get("/api/auth/me").cookie(authCookie))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.username").value("owner"));
+        .andExpect(jsonPath("$.code").value(200))
+        .andExpect(jsonPath("$.data.username").value("owner"));
 
-    mockMvc.perform(post("/api/auth/logout").session(session)).andExpect(status().isNoContent());
-    mockMvc.perform(get("/api/auth/me").session(session)).andExpect(status().isUnauthorized());
+    mockMvc.perform(post("/api/auth/logout").cookie(authCookie)).andExpect(status().isNoContent());
+    mockMvc.perform(get("/api/auth/me").cookie(authCookie)).andExpect(status().isUnauthorized());
   }
 
   @Test
-  void controllerAspectReturnsBusinessExceptionResponse() throws Exception {
+  void globalExceptionHandlerReturnsStandardBusinessErrorEnvelope() throws Exception {
     MvcResult login =
         mockMvc
             .perform(
@@ -106,13 +112,17 @@ class AuthIntegrationTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"username\":\"owner\",\"password\":\"correct-password\"}"))
             .andReturn();
-    MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+    Cookie authCookie = TestAuthCookieHelper.extractAccessCookie(login);
 
     mockMvc
-        .perform(get("/test/business-error").session(session))
+        .perform(
+            get("/test/business-error")
+                .cookie(authCookie)
+                .header(TraceIdFilter.HEADER_NAME, "trace-biz-01"))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("INVALID_STATE"))
-        .andExpect(jsonPath("$.message").value("任务状态不允许此操作"));
+        .andExpect(jsonPath("$.code").value(409))
+        .andExpect(jsonPath("$.message").value("任务状态不允许此操作"))
+        .andExpect(jsonPath("$.traceId").value("trace-biz-01"));
   }
 
   @TestConfiguration

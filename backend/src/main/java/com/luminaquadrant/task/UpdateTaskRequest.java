@@ -14,6 +14,7 @@ public class UpdateTaskRequest {
   @Pattern(regexp = ".*\\S.*", message = "任务标题不能为空")
   private String title;
 
+  @Size(max = 5000, message = "备注不能超过 5000 个字符")
   private String notes;
 
   @Size(max = 200, message = "第一步不能超过 200 个字符")

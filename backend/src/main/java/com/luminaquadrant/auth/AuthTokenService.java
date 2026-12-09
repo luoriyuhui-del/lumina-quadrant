@@ -6,6 +6,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,6 +31,7 @@ public class AuthTokenService {
 
   private static final Logger log = LoggerFactory.getLogger(AuthTokenService.class);
   private static final Duration TOKEN_TTL = Duration.ofDays(7);
+  private static final Duration DEMO_TOKEN_TTL = Duration.ofHours(24);
   private static final SecureRandom RANDOM = new SecureRandom();
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -36,6 +39,7 @@ public class AuthTokenService {
   private final RedisProperties redisProperties;
   private final StringRedisTemplate redisTemplate;
   private final ConcurrentHashMap<String, TokenEntry> fallbackStore = new ConcurrentHashMap<>();
+  private final ConcurrentHashMap<Long, Set<String>> fallbackUserTokens = new ConcurrentHashMap<>();
 
   @Autowired
   public AuthTokenService(
@@ -57,27 +61,55 @@ public class AuthTokenService {
   }
 
   public String issue(OwnerPrincipal principal) {
+    Instant demoExpiresAt = principal.getDemoExpiresAt();
+    if (principal.isDemo() && demoExpiresAt == null) {
+      demoExpiresAt = clock.instant().plus(DEMO_TOKEN_TTL);
+    }
     TokenSnapshot snapshot =
         new TokenSnapshot(
             principal.getId(),
             principal.getUsername(),
             principal.getDisplayName(),
-            principal.isDemo());
-    return issueSnapshot(snapshot);
+            principal.isDemo(),
+            demoExpiresAt);
+    return issueSnapshot(snapshot, resolveTtl(principal));
   }
 
   public String issue(Long userId) {
-    return issueSnapshot(new TokenSnapshot(userId, null, null, false));
+    return issueSnapshot(new TokenSnapshot(userId, null, null, false, null), TOKEN_TTL);
   }
 
-  private String issueSnapshot(TokenSnapshot snapshot) {
+  public Duration resolveTtl(OwnerPrincipal principal) {
+    if (principal == null || !principal.isDemo()) {
+      return TOKEN_TTL;
+    }
+    Instant expiresAt = principal.getDemoExpiresAt();
+    if (expiresAt == null) {
+      return DEMO_TOKEN_TTL;
+    }
+    Duration remaining = Duration.between(clock.instant(), expiresAt);
+    if (remaining.isNegative() || remaining.isZero()) {
+      return Duration.ofSeconds(1);
+    }
+    return remaining.compareTo(DEMO_TOKEN_TTL) > 0 ? DEMO_TOKEN_TTL : remaining;
+  }
+
+  private String issueSnapshot(TokenSnapshot snapshot, Duration ttl) {
     byte[] bytes = new byte[32];
     RANDOM.nextBytes(bytes);
     String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     String serialized = serialize(snapshot);
     if (useRedis()) {
       try {
-        redisTemplate.opsForValue().set(tokenKey(token), serialized, TOKEN_TTL);
+        redisTemplate.opsForValue().set(tokenKey(token), serialized, ttl);
+        if (snapshot.userId() != null) {
+          var setOps = redisTemplate.opsForSet();
+          if (setOps != null) {
+            String userSetKey = userTokensKey(snapshot.userId());
+            setOps.add(userSetKey, token);
+            redisTemplate.expire(userSetKey, ttl);
+          }
+        }
         return token;
       } catch (RuntimeException ex) {
         log.warn(
@@ -85,7 +117,12 @@ public class AuthTokenService {
             ex.getMessage());
       }
     }
-    fallbackStore.put(token, new TokenEntry(snapshot, clock.instant().plus(TOKEN_TTL)));
+    fallbackStore.put(token, new TokenEntry(snapshot, clock.instant().plus(ttl)));
+    if (snapshot.userId() != null) {
+      fallbackUserTokens
+          .computeIfAbsent(snapshot.userId(), ignored -> ConcurrentHashMap.newKeySet())
+          .add(token);
+    }
     return token;
   }
 
@@ -96,7 +133,12 @@ public class AuthTokenService {
       return null;
     }
     return new OwnerPrincipal(
-        snapshot.userId(), snapshot.username(), snapshot.displayName(), "", snapshot.demo());
+        snapshot.userId(),
+        snapshot.username(),
+        snapshot.displayName(),
+        "",
+        snapshot.demo(),
+        snapshot.demoExpiresAt());
   }
 
   public Long resolveUserId(String token) {
@@ -109,11 +151,12 @@ public class AuthTokenService {
       return null;
     }
     String normalized = token.trim();
+    TokenSnapshot snapshot = null;
     if (useRedis()) {
       try {
         String raw = redisTemplate.opsForValue().get(tokenKey(normalized));
         if (StringUtils.hasText(raw)) {
-          return deserialize(raw.trim());
+          snapshot = deserialize(raw.trim());
         }
       } catch (RuntimeException ex) {
         log.warn(
@@ -121,7 +164,20 @@ public class AuthTokenService {
             ex.getMessage());
       }
     }
-    return resolveFromFallback(normalized);
+    if (snapshot == null) {
+      snapshot = resolveFromFallback(normalized);
+    }
+    if (snapshot != null && isDemoExpired(snapshot)) {
+      revoke(normalized);
+      return null;
+    }
+    return snapshot;
+  }
+
+  private boolean isDemoExpired(TokenSnapshot snapshot) {
+    return snapshot.demo()
+        && snapshot.demoExpiresAt() != null
+        && !snapshot.demoExpiresAt().isAfter(clock.instant());
   }
 
   public void revoke(String token) {
@@ -129,7 +185,13 @@ public class AuthTokenService {
       return;
     }
     String normalized = token.trim();
-    fallbackStore.remove(normalized);
+    TokenEntry removed = fallbackStore.remove(normalized);
+    if (removed != null && removed.snapshot().userId() != null) {
+      Set<String> set = fallbackUserTokens.get(removed.snapshot().userId());
+      if (set != null) {
+        set.remove(normalized);
+      }
+    }
     if (useRedis()) {
       try {
         redisTemplate.delete(tokenKey(normalized));
@@ -139,14 +201,57 @@ public class AuthTokenService {
     }
   }
 
+  /** 按用户批量吊销所有活跃令牌（用于过期 Demo 账号回收或安全注销）。 */
+  public void revokeAllForUser(Long userId) {
+    if (userId == null) {
+      return;
+    }
+    Set<String> localTokens = fallbackUserTokens.remove(userId);
+    if (localTokens != null) {
+      for (String token : localTokens) {
+        fallbackStore.remove(token);
+      }
+    }
+    fallbackStore.entrySet().removeIf(entry -> userId.equals(entry.getValue().snapshot().userId()));
+
+    if (useRedis()) {
+      try {
+        var setOps = redisTemplate.opsForSet();
+        String userSetKey = userTokensKey(userId);
+        if (setOps != null) {
+          Set<String> tokens = setOps.members(userSetKey);
+          if (tokens != null && !tokens.isEmpty()) {
+            List<String> keys = tokens.stream().map(this::tokenKey).toList();
+            redisTemplate.delete(keys);
+          }
+        }
+        redisTemplate.delete(userSetKey);
+      } catch (RuntimeException ex) {
+        log.warn(
+            "Redis unavailable while revoking all tokens for user {}: {}", userId, ex.getMessage());
+      }
+    }
+  }
+
   @Scheduled(fixedDelay = 3_600_000L)
   public void evictExpired() {
     Instant now = clock.instant();
     fallbackStore.entrySet().removeIf(entry -> entry.getValue().expiresAt().isBefore(now));
+    fallbackUserTokens
+        .entrySet()
+        .removeIf(
+            entry -> {
+              entry.getValue().removeIf(token -> !fallbackStore.containsKey(token));
+              return entry.getValue().isEmpty();
+            });
   }
 
   String tokenKey(String token) {
     return redisProperties.resolvedKeyPrefix() + ":auth:token:" + token;
+  }
+
+  String userTokensKey(Long userId) {
+    return redisProperties.resolvedKeyPrefix() + ":auth:user-tokens:" + userId;
   }
 
   private boolean useRedis() {
@@ -181,18 +286,28 @@ public class AuthTokenService {
       try {
         JsonNode node = MAPPER.readTree(raw);
         if (node.has("userId")) {
+          String expText = node.path("demoExpiresAt").asString(null);
+          Instant demoExpiresAt = null;
+          if (StringUtils.hasText(expText)) {
+            try {
+              demoExpiresAt = Instant.parse(expText);
+            } catch (Exception ignored) {
+              demoExpiresAt = null;
+            }
+          }
           return new TokenSnapshot(
               node.path("userId").asLong(),
               node.path("username").asString(null),
               node.path("displayName").asString(null),
-              node.path("demo").asBoolean(false));
+              node.path("demo").asBoolean(false),
+              demoExpiresAt);
         }
       } catch (Exception ignored) {
         return null;
       }
     }
     try {
-      return new TokenSnapshot(Long.parseLong(raw), null, null, false);
+      return new TokenSnapshot(Long.parseLong(raw), null, null, false, null);
     } catch (NumberFormatException ignored) {
       return null;
     }
@@ -204,7 +319,8 @@ public class AuthTokenService {
     return props;
   }
 
-  record TokenSnapshot(Long userId, String username, String displayName, boolean demo) {}
+  record TokenSnapshot(
+      Long userId, String username, String displayName, boolean demo, Instant demoExpiresAt) {}
 
   private record TokenEntry(TokenSnapshot snapshot, Instant expiresAt) {}
 }

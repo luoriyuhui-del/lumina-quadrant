@@ -1,9 +1,12 @@
 package com.luminaquadrant.task;
 
 import com.luminaquadrant.auth.OwnerPrincipal;
+import com.luminaquadrant.common.api.IdempotencyService;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -13,19 +16,35 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.type.TypeReference;
 
 @RestController
 @RequestMapping("/api/tasks")
 public class TaskController {
 
+  private static final TypeReference<List<TaskResponse>> TASK_LIST_TYPE = new TypeReference<>() {};
+
   private final TaskService taskService;
+  private final IdempotencyService idempotencyService;
+
+  @Autowired
+  public TaskController(
+      TaskService taskService, ObjectProvider<IdempotencyService> idempotencyServiceProvider) {
+    this(taskService, idempotencyServiceProvider.getIfAvailable());
+  }
 
   public TaskController(TaskService taskService) {
+    this(taskService, (IdempotencyService) null);
+  }
+
+  TaskController(TaskService taskService, IdempotencyService idempotencyService) {
     this.taskService = taskService;
+    this.idempotencyService = idempotencyService;
   }
 
   @GetMapping
@@ -56,17 +75,44 @@ public class TaskController {
   @PostMapping
   public ResponseEntity<TaskResponse> create(
       @AuthenticationPrincipal OwnerPrincipal principal,
+      @RequestHeader(value = IdempotencyService.HEADER_NAME, required = false)
+          String idempotencyKey,
       @Valid @RequestBody CreateTaskRequest request) {
-    return ResponseEntity.status(HttpStatus.CREATED)
-        .body(taskService.create(principal.getId(), request));
+    TaskResponse created =
+        idempotencyService == null
+            ? taskService.create(principal.getId(), request)
+            : idempotencyService.execute(
+                principal.getId(),
+                "task:create",
+                idempotencyKey,
+                TaskResponse.class,
+                () -> taskService.create(principal.getId(), request));
+    return ResponseEntity.status(HttpStatus.CREATED).body(created);
   }
 
   @PostMapping("/batch")
   public ResponseEntity<List<TaskResponse>> batchCreate(
       @AuthenticationPrincipal OwnerPrincipal principal,
+      @RequestHeader(value = IdempotencyService.HEADER_NAME, required = false)
+          String idempotencyKey,
       @Valid @RequestBody BatchCreateTasksRequest request) {
-    return ResponseEntity.status(HttpStatus.CREATED)
-        .body(taskService.batchCreate(principal.getId(), request));
+    List<TaskResponse> created =
+        idempotencyService == null
+            ? taskService.batchCreate(principal.getId(), request)
+            : idempotencyService.execute(
+                principal.getId(),
+                "task:batch",
+                idempotencyKey,
+                TASK_LIST_TYPE,
+                () -> taskService.batchCreate(principal.getId(), request));
+    return ResponseEntity.status(HttpStatus.CREATED).body(created);
+  }
+
+  @PostMapping("/recurring/roll")
+  public ResponseEntity<RecurringRollResponse> rollRecurring(
+      @AuthenticationPrincipal OwnerPrincipal principal) {
+    int spawned = taskService.rollRecurringTasksForUser(principal.getId());
+    return ResponseEntity.ok(new RecurringRollResponse(spawned, taskService.currentBusinessDate()));
   }
 
   @GetMapping("/today")
@@ -111,6 +157,12 @@ public class TaskController {
   public ResponseEntity<TaskResponse> start(
       @AuthenticationPrincipal OwnerPrincipal principal, @PathVariable Long id) {
     return ResponseEntity.ok(taskService.start(principal.getId(), id));
+  }
+
+  @PostMapping("/{id}/stop")
+  public ResponseEntity<TaskResponse> stop(
+      @AuthenticationPrincipal OwnerPrincipal principal, @PathVariable Long id) {
+    return ResponseEntity.ok(taskService.stop(principal.getId(), id));
   }
 
   @PostMapping("/{id}/complete")

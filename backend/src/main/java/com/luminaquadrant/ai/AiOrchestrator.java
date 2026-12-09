@@ -17,6 +17,7 @@ import com.luminaquadrant.ai.dto.UnstuckResponse;
 import com.luminaquadrant.ai.dto.VoiceTranscribeResponse;
 import com.luminaquadrant.ai.prompt.PromptRegistry;
 import com.luminaquadrant.common.api.ApiException;
+import com.luminaquadrant.common.api.ErrorCode;
 import com.luminaquadrant.review.DailyReviewMapper;
 import com.luminaquadrant.review.WeeklyReviewService;
 import com.luminaquadrant.statistics.DailyStatisticsService;
@@ -293,7 +294,8 @@ public class AiOrchestrator {
       throw new ApiException(HttpStatus.BAD_REQUEST, "VOICE_AUDIO_REQUIRED", "请先录制语音后再上传");
     }
     if (audioBytes.length > MAX_VOICE_BYTES) {
-      throw new ApiException(HttpStatus.valueOf(413), "VOICE_AUDIO_TOO_LARGE", "语音文件不能超过 3MB");
+      throw new ApiException(
+          ErrorCode.PAYLOAD_TOO_LARGE.status(), "VOICE_AUDIO_TOO_LARGE", "语音文件不能超过 3MB");
     }
     if (!isSupportedAudio(filename, contentType)) {
       throw new ApiException(

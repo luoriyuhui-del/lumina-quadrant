@@ -2,8 +2,11 @@ package com.luminaquadrant.statistics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.luminaquadrant.task.Quadrant;
 import com.luminaquadrant.task.TaskEntity;
 import com.luminaquadrant.task.TaskMapper;
 import com.luminaquadrant.task.TaskStatus;
@@ -82,6 +85,25 @@ class DailyStatisticsServiceTest {
 
     assertThat(result.get(DATE.minusDays(1)).completedCount()).isEqualTo(1);
     assertThat(result.get(DATE).completedCount()).isEqualTo(1);
+  }
+
+  @Test
+  void summarizeRangeComputesDailyBreakdownAndFlowProfileInSingleQuery() {
+    when(taskMapper.selectList(any()))
+        .thenReturn(
+            List.of(
+                task(TaskStatus.COMPLETED, DATE, Instant.parse("2026-10-28T02:00:00Z"), true),
+                task(TaskStatus.TODO, DATE.minusDays(2), null, true)));
+
+    RangeStatisticsSummary summary =
+        statisticsService.summarizeRange(7L, DATE.minusDays(1), DATE, true);
+
+    assertThat(summary.daily().get(DATE.minusDays(1)).overdueCount()).isEqualTo(1);
+    assertThat(summary.daily().get(DATE).overdueCount()).isEqualTo(1);
+    assertThat(summary.daily().get(DATE).completedCount()).isEqualTo(1);
+    assertThat(summary.quadrantBreakdown().get(Quadrant.Q2)).isEqualTo(1);
+    assertThat(summary.flowProfile()).isNotNull();
+    verify(taskMapper, times(1)).selectList(any());
   }
 
   private TaskEntity task(

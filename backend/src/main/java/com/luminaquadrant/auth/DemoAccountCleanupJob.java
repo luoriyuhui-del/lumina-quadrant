@@ -40,6 +40,7 @@ public class DemoAccountCleanupJob {
 
   private final UserMapper userMapper;
   private final DemoDataSeeder demoDataSeeder;
+  private final AuthTokenService authTokenService;
   private final Clock clock;
   private final RedisProperties redisProperties;
   private final StringRedisTemplate redisTemplate;
@@ -48,15 +49,27 @@ public class DemoAccountCleanupJob {
   public DemoAccountCleanupJob(
       UserMapper userMapper,
       DemoDataSeeder demoDataSeeder,
+      ObjectProvider<AuthTokenService> authTokenServiceProvider,
       Clock clock,
       RedisProperties redisProperties,
       ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
     this(
-        userMapper, demoDataSeeder, clock, redisProperties, redisTemplateProvider.getIfAvailable());
+        userMapper,
+        demoDataSeeder,
+        authTokenServiceProvider.getIfAvailable(),
+        clock,
+        redisProperties,
+        redisTemplateProvider.getIfAvailable());
   }
 
   public DemoAccountCleanupJob(UserMapper userMapper, DemoDataSeeder demoDataSeeder, Clock clock) {
-    this(userMapper, demoDataSeeder, clock, disabledRedis(), (StringRedisTemplate) null);
+    this(
+        userMapper,
+        demoDataSeeder,
+        (AuthTokenService) null,
+        clock,
+        disabledRedis(),
+        (StringRedisTemplate) null);
   }
 
   DemoAccountCleanupJob(
@@ -65,8 +78,19 @@ public class DemoAccountCleanupJob {
       Clock clock,
       RedisProperties redisProperties,
       StringRedisTemplate redisTemplate) {
+    this(userMapper, demoDataSeeder, null, clock, redisProperties, redisTemplate);
+  }
+
+  DemoAccountCleanupJob(
+      UserMapper userMapper,
+      DemoDataSeeder demoDataSeeder,
+      AuthTokenService authTokenService,
+      Clock clock,
+      RedisProperties redisProperties,
+      StringRedisTemplate redisTemplate) {
     this.userMapper = userMapper;
     this.demoDataSeeder = demoDataSeeder;
+    this.authTokenService = authTokenService;
     this.clock = clock;
     this.redisProperties = redisProperties;
     this.redisTemplate = redisTemplate;
@@ -97,6 +121,9 @@ public class DemoAccountCleanupJob {
           break;
         }
         for (UserEntity user : expired) {
+          if (authTokenService != null) {
+            authTokenService.revokeAllForUser(user.getId());
+          }
           demoDataSeeder.clearUserData(user.getId());
           userMapper.deleteById(user.getId());
           removed++;

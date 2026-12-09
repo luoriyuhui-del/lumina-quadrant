@@ -11,7 +11,7 @@ import java.util.List;
 
 public record CreateTaskRequest(
     @NotBlank(message = "任务标题不能为空") @Size(max = 200, message = "任务标题不能超过 200 个字符") String title,
-    String notes,
+    @Size(max = 5000, message = "备注不能超过 5000 个字符") String notes,
     @Size(max = 200, message = "第一步不能超过 200 个字符") String firstStep,
     @NotNull(message = "必须指定任务是否重要") Boolean important,
     @NotNull(message = "必须指定任务是否紧急") Boolean urgent,
@@ -23,8 +23,7 @@ public record CreateTaskRequest(
     @Valid ReminderDetails reminder,
     @Valid DueDetails due,
     List<String> tags,
-    List<Long> dependsOn,
-    Long order) {
+    List<Long> dependsOn) {
 
   public CreateTaskRequest(
       String title, String notes, Boolean important, Boolean urgent, LocalDate plannedDate) {
@@ -35,7 +34,6 @@ public record CreateTaskRequest(
         important,
         urgent,
         plannedDate,
-        null,
         null,
         null,
         null,

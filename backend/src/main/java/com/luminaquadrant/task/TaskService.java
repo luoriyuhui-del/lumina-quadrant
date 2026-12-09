@@ -25,7 +25,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 @Service
 public class TaskService {
@@ -96,15 +95,16 @@ public class TaskService {
 
   public List<TaskResponse> list(
       Long userId, TaskStatus status, Quadrant quadrant, LocalDate plannedDate, Integer limit) {
-    ensureRecurringInstances(userId, today());
     int resolvedLimit =
         limit == null ? DEFAULT_LIST_LIMIT : Math.max(1, Math.min(limit, MAX_LIST_LIMIT));
-    var query = buildListQuery(userId, status, quadrant, plannedDate);
+    var query = buildOrderedListQuery(userId, status, quadrant, plannedDate);
+    query.last("LIMIT " + resolvedLimit);
     List<TaskEntity> raw = taskMapper.selectList(query);
-    List<TaskEntity> tasks = raw == null ? List.of() : new java.util.ArrayList<>(raw);
-    if (tasks instanceof java.util.ArrayList<TaskEntity>) {
-      tasks.sort(orderComparator());
+    if (raw == null || raw.isEmpty()) {
+      return List.of();
     }
+    List<TaskEntity> tasks = new java.util.ArrayList<>(raw);
+    tasks.sort(orderComparator());
     return tasks.stream().limit(resolvedLimit).map(TaskResponse::from).toList();
   }
 
@@ -115,21 +115,25 @@ public class TaskService {
       LocalDate plannedDate,
       int page,
       int size) {
-    ensureRecurringInstances(userId, today());
     int safePage = Math.max(0, page);
     int safeSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
-    var query = buildListQuery(userId, status, quadrant, plannedDate);
-    List<TaskEntity> raw = taskMapper.selectList(query);
+    Long count = taskMapper.selectCount(buildListQuery(userId, status, quadrant, plannedDate));
+    long total = count == null ? 0L : count;
+    long offset = (long) safePage * safeSize;
+    if (total == 0L || offset >= total) {
+      return new TaskPageResponse(List.of(), safePage, safeSize, total, false);
+    }
+    var pageQuery =
+        buildOrderedListQuery(userId, status, quadrant, plannedDate)
+            .last("LIMIT " + safeSize + " OFFSET " + offset);
+    List<TaskEntity> raw = taskMapper.selectList(pageQuery);
     List<TaskEntity> tasks = raw == null ? List.of() : new java.util.ArrayList<>(raw);
-    if (tasks instanceof java.util.ArrayList<TaskEntity>) {
+    if (tasks.size() > 1) {
       tasks.sort(orderComparator());
     }
-    long total = tasks.size();
-    int fromIndex = Math.min(safePage * safeSize, tasks.size());
-    int toIndex = Math.min(fromIndex + safeSize, tasks.size());
-    List<TaskResponse> items =
-        tasks.subList(fromIndex, toIndex).stream().map(TaskResponse::from).toList();
-    return new TaskPageResponse(items, safePage, safeSize, total, toIndex < total);
+    List<TaskResponse> items = tasks.stream().map(TaskResponse::from).toList();
+    boolean hasMore = offset + items.size() < total;
+    return new TaskPageResponse(items, safePage, safeSize, total, hasMore);
   }
 
   private com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<TaskEntity>
@@ -140,6 +144,15 @@ public class TaskService {
         .eq(quadrant != null, TaskEntity::getImportant, quadrant != null && quadrant.important())
         .eq(quadrant != null, TaskEntity::getUrgent, quadrant != null && quadrant.urgent())
         .eq(plannedDate != null, TaskEntity::getPlannedDate, plannedDate);
+  }
+
+  private com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<TaskEntity>
+      buildOrderedListQuery(
+          Long userId, TaskStatus status, Quadrant quadrant, LocalDate plannedDate) {
+    return buildListQuery(userId, status, quadrant, plannedDate)
+        .orderByAsc(TaskEntity::getSortOrder)
+        .orderByDesc(TaskEntity::getCreatedAt)
+        .orderByAsc(TaskEntity::getId);
   }
 
   public TaskResponse create(Long userId, CreateTaskRequest request) {
@@ -162,7 +175,41 @@ public class TaskService {
 
   @Transactional
   public List<TaskResponse> batchCreate(Long userId, BatchCreateTasksRequest request) {
-    return request.items().stream().map(item -> create(userId, item)).toList();
+    List<CreateTaskRequest> items = request.items();
+    if (items == null || items.isEmpty()) {
+      return List.of();
+    }
+    // 预查本次批量涉及象限的最大 sort_order（最多 4 次 LIMIT 1 索引点查），消除 O(n²) 全象限扫描
+    Map<Quadrant, Long> nextOrderByQuadrant = new java.util.EnumMap<>(Quadrant.class);
+    List<TaskEntity> entities = new java.util.ArrayList<>(items.size());
+    boolean hasRecurring = false;
+    for (CreateTaskRequest item : items) {
+      TaskEntity task = new TaskEntity();
+      task.setUserId(userId);
+      task.setTitle(normalizeTitle(item.title()));
+      task.setImportant(item.important());
+      task.setUrgent(item.urgent());
+      task.setStatus(TaskStatus.TODO);
+      task.setPostponeCount(0);
+      detailsService.applyCreate(task, userId, item);
+      Quadrant q = Quadrant.from(task.getImportant(), task.getUrgent());
+      long currentMax =
+          nextOrderByQuadrant.computeIfAbsent(
+              q, key -> currentMaxOrder(userId, key.important(), key.urgent()));
+      long assignedOrder = currentMax + ORDER_STEP;
+      nextOrderByQuadrant.put(q, assignedOrder);
+      task.setSortOrder(assignedOrder);
+      if (!"never".equals(task.getRepeatFreq())) {
+        hasRecurring = true;
+      }
+      entities.add(task);
+    }
+    taskMapper.insertBatch(entities);
+    if (hasRecurring) {
+      invalidateRecurringCache(userId);
+    }
+    publishTaskSync(userId, "BATCH_CREATED", null);
+    return entities.stream().map(TaskResponse::from).toList();
   }
 
   public TaskResponse get(Long userId, Long taskId) {
@@ -244,7 +291,6 @@ public class TaskService {
 
   public TodayTasksResponse today(Long userId) {
     LocalDate today = today();
-    ensureRecurringInstances(userId, today);
     Instant dayStart = today.atStartOfDay(BUSINESS_ZONE).toInstant();
     Instant nextDayStart = today.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant();
 
@@ -291,12 +337,69 @@ public class TaskService {
     return new TodayTasksResponse(overdue, todayTasks, completedToday);
   }
 
+  /** 为今日工作台提供精选候选待办（按 Q1→Q4 排序并限量裁剪，避免前端拉取全量任务表）。 */
+  public List<TaskResponse> fallbackCandidates(Long userId, Set<Long> excludeIds, int limit) {
+    int safeLimit = Math.max(1, Math.min(limit, 50));
+    List<TaskEntity> raw =
+        taskMapper.selectList(
+            Wrappers.<TaskEntity>lambdaQuery()
+                .eq(TaskEntity::getUserId, userId)
+                .in(TaskEntity::getStatus, ACTIVE_STATUSES));
+    if (raw == null || raw.isEmpty()) {
+      return List.of();
+    }
+    return raw.stream()
+        .filter(task -> excludeIds == null || !excludeIds.contains(task.getId()))
+        .sorted(
+            Comparator.comparingInt(
+                    (TaskEntity task) -> quadrantPriority(task.getImportant(), task.getUrgent()))
+                .thenComparing(orderComparator()))
+        .limit(safeLimit)
+        .map(TaskResponse::from)
+        .toList();
+  }
+
+  /** 为今日工作台提供最近完成的任务摘要（限量裁剪）。 */
+  public List<TaskResponse> recentCompleted(Long userId, int limit) {
+    int safeLimit = Math.max(1, Math.min(limit, 20));
+    List<TaskEntity> raw =
+        taskMapper.selectList(
+            Wrappers.<TaskEntity>lambdaQuery()
+                .eq(TaskEntity::getUserId, userId)
+                .eq(TaskEntity::getStatus, TaskStatus.COMPLETED)
+                .isNotNull(TaskEntity::getCompletedAt)
+                .orderByDesc(TaskEntity::getCompletedAt)
+                .last("LIMIT " + safeLimit));
+    if (raw == null || raw.isEmpty()) {
+      return List.of();
+    }
+    return raw.stream().map(TaskResponse::from).toList();
+  }
+
+  private static int quadrantPriority(Boolean important, Boolean urgent) {
+    boolean imp = Boolean.TRUE.equals(important);
+    boolean urg = Boolean.TRUE.equals(urgent);
+    if (imp && urg) return 0; // Q1
+    if (imp) return 1; // Q2
+    if (urg) return 2; // Q3
+    return 3; // Q4
+  }
+
   public TaskResponse start(Long userId, Long taskId) {
     TaskEntity task = findActive(userId, taskId);
     if (task.getStatus() != TaskStatus.TODO) throw invalidState();
     LambdaUpdateWrapper<TaskEntity> update = stateUpdate(userId, taskId, task.getStatus());
     update.set(TaskEntity::getStatus, TaskStatus.IN_PROGRESS);
     update.set(TaskEntity::getStartedAt, clock.instant());
+    return applyStateUpdate(userId, taskId, update);
+  }
+
+  public TaskResponse stop(Long userId, Long taskId) {
+    TaskEntity task = findActive(userId, taskId);
+    if (task.getStatus() != TaskStatus.IN_PROGRESS) throw invalidState();
+    LambdaUpdateWrapper<TaskEntity> update = stateUpdate(userId, taskId, task.getStatus());
+    update.set(TaskEntity::getStatus, TaskStatus.TODO);
+    update.set(TaskEntity::getStartedAt, null);
     return applyStateUpdate(userId, taskId, update);
   }
 
@@ -353,14 +456,25 @@ public class TaskService {
   }
 
   /**
-   * 重复任务没有后台调度器，改成「读的时候顺手补上」。
+   * 显式/定时/登录触发重复任务补生成（不再在 GET 读接口中执行写副作用）。
    *
-   * <p>幂等性靠日期自证：新实例的计划日期就是「本该到今天为止的最近一次」， 下一次进来时它还没完成、日期也不早于今天，就不会再生成第二个。
+   * <p>幂等性靠唯一索引 (user_id, series_key, planned_date) 与按日 Redis 缓存双保险兜住。
    */
-  private void ensureRecurringInstances(Long userId, LocalDate today) {
+  public int rollRecurringTasksForUser(Long userId) {
+    if (userId == null) {
+      return 0;
+    }
+    return ensureRecurringInstances(userId, today());
+  }
+
+  public LocalDate currentBusinessDate() {
+    return today();
+  }
+
+  private int ensureRecurringInstances(Long userId, LocalDate today) {
     String cacheKey = recurringCacheKey(userId, today);
     if (isRecurringCheckedToday(cacheKey)) {
-      return;
+      return 0;
     }
     List<TaskEntity> recurring =
         taskMapper.selectList(
@@ -369,9 +483,9 @@ public class TaskService {
                 .ne(TaskEntity::getRepeatFreq, "never")
                 .ne(TaskEntity::getStatus, TaskStatus.CANCELLED)
                 .isNotNull(TaskEntity::getPlannedDate));
-    if (recurring.isEmpty()) {
+    if (recurring == null || recurring.isEmpty()) {
       markRecurringCheckedToday(cacheKey, today);
-      return;
+      return 0;
     }
 
     // 按系列归组，取计划日期最新的那条当种子
@@ -382,6 +496,7 @@ public class TaskService {
       if (current == null || isLater(task, current)) newestPerSeries.put(key, task);
     }
 
+    int spawned = 0;
     for (Map.Entry<String, TaskEntity> entry : newestPerSeries.entrySet()) {
       TaskEntity seed = entry.getValue();
       if (seed.getStatus() != TaskStatus.COMPLETED) continue;
@@ -390,9 +505,15 @@ public class TaskService {
       LocalDate anchor = finishedToday(seed, today) ? today : seed.getPlannedDate();
       LocalDate next = latestDueDate(anchor, seed.getRepeatFreq(), today);
       if (next == null) continue;
-      spawnInstance(userId, seed, next, entry.getKey());
+      if (spawnInstance(userId, seed, next, entry.getKey())) {
+        spawned++;
+      }
     }
     markRecurringCheckedToday(cacheKey, today);
+    if (spawned > 0) {
+      publishTaskSync(userId, "RECURRING_ROLLED", null);
+    }
+    return spawned;
   }
 
   private String recurringCacheKey(Long userId, LocalDate today) {
@@ -479,7 +600,7 @@ public class TaskService {
         && seed.getCompletedAt().atZone(BUSINESS_ZONE).toLocalDate().isEqual(today);
   }
 
-  private void spawnInstance(Long userId, TaskEntity seed, LocalDate date, String seriesKey) {
+  private boolean spawnInstance(Long userId, TaskEntity seed, LocalDate date, String seriesKey) {
     TaskEntity copy = new TaskEntity();
     copy.setUserId(userId);
     copy.setTitle(seed.getTitle());
@@ -498,24 +619,40 @@ public class TaskService {
     copy.setTags(seed.getTags());
     copy.setDependsOn(seed.getDependsOn());
     copy.setStatus(TaskStatus.TODO);
+    copy.setPostponeCount(0);
     copy.setSortOrder(nextOrder(userId, seed.getImportant(), seed.getUrgent()));
     try {
       taskMapper.insert(copy);
+      return true;
     } catch (DuplicateKeyException ignored) {
-      // 并发补生成：两个请求同时看到「这条已完成」，各自想补一份。
-      // 唯一索引 (user_id, series_key, planned_date) 兜住，第二个人安静退出。
+      // 并发补生成：唯一索引 (user_id, series_key, planned_date) 兜住，记录 debug 日志后幂等退出
+      log.debug(
+          "Skipped duplicate recurring task spawn for user={}, series={}, date={}",
+          userId,
+          seriesKey,
+          date);
+      return false;
     }
   }
 
   private long nextOrder(Long userId, boolean important, boolean urgent) {
-    List<TaskEntity> tasks =
+    return currentMaxOrder(userId, important, urgent) + ORDER_STEP;
+  }
+
+  private long currentMaxOrder(Long userId, boolean important, boolean urgent) {
+    List<TaskEntity> top =
         taskMapper.selectList(
             Wrappers.<TaskEntity>lambdaQuery()
+                .select(TaskEntity::getSortOrder)
                 .eq(TaskEntity::getUserId, userId)
                 .eq(TaskEntity::getImportant, important)
-                .eq(TaskEntity::getUrgent, urgent));
-    long maximum = tasks.stream().mapToLong(this::order).max().orElse(0L);
-    return maximum + ORDER_STEP;
+                .eq(TaskEntity::getUrgent, urgent)
+                .orderByDesc(TaskEntity::getSortOrder)
+                .last("LIMIT 1"));
+    if (top == null || top.isEmpty()) {
+      return 0L;
+    }
+    return order(top.getFirst());
   }
 
   private TaskEntity findPeer(Long userId, Long taskId, Long peerId, List<TaskEntity> peers) {
@@ -626,10 +763,7 @@ public class TaskService {
   }
 
   private String normalizeTitle(String title) {
-    if (!StringUtils.hasText(title)) {
-      throw validation("任务标题不能为空");
-    }
-    return title.trim();
+    return TaskTitleValidator.validateAndNormalize(title);
   }
 
   private Boolean requiredBoolean(Boolean value, String field) {

@@ -2,6 +2,7 @@ package com.luminaquadrant.config;
 
 import com.luminaquadrant.auth.BearerTokenAuthenticationFilter;
 import com.luminaquadrant.common.api.ApiErrorWriter;
+import com.luminaquadrant.common.api.ErrorCode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -45,8 +46,7 @@ public class SameOriginWriteFilter extends OncePerRequestFilter {
 
     String sourceOrigin = extractSourceOrigin(request);
     if (sourceOrigin != null && !isAllowedOrigin(sourceOrigin, request)) {
-      errorWriter.write(
-          response, HttpServletResponse.SC_FORBIDDEN, "CSRF_ORIGIN_MISMATCH", "跨站写请求已被拒绝");
+      errorWriter.write(response, ErrorCode.CSRF_ORIGIN_MISMATCH);
       return;
     }
     filterChain.doFilter(request, response);

@@ -22,6 +22,7 @@ public class MorningBriefingCache {
 
   private static final Logger log = LoggerFactory.getLogger(MorningBriefingCache.class);
   private static final Duration TTL = Duration.ofHours(6);
+  static final int MAX_LOCAL_ENTRIES = 512;
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
   private final StringRedisTemplate redisTemplate;
@@ -86,7 +87,23 @@ public class MorningBriefingCache {
             error.getMessage());
       }
     }
-    localCache.put(key, new LocalEntry(value, clock.instant().plus(TTL)));
+    Instant now = clock.instant();
+    evictLocalIfNeeded(now);
+    localCache.put(key, new LocalEntry(value, now.plus(TTL)));
+  }
+
+  private void evictLocalIfNeeded(Instant now) {
+    if (localCache.size() < MAX_LOCAL_ENTRIES) {
+      return;
+    }
+    localCache.entrySet().removeIf(entry -> entry.getValue().expiresAt().isBefore(now));
+    while (localCache.size() >= MAX_LOCAL_ENTRIES) {
+      String firstKey = localCache.keySet().stream().findFirst().orElse(null);
+      if (firstKey == null) {
+        break;
+      }
+      localCache.remove(firstKey);
+    }
   }
 
   public void evict(Long userId, LocalDate date) {

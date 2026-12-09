@@ -1,5 +1,6 @@
 package com.luminaquadrant.auth;
 
+import com.luminaquadrant.ai.AiProperties;
 import com.luminaquadrant.sync.SyncEventHub;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -23,24 +24,39 @@ public class AuthController {
   private final AuthService authService;
   private final AuthIpRateLimiter ipRateLimiter;
   private final SyncEventHub syncEventHub;
+  private final AiProperties aiProperties;
 
   @Autowired
   public AuthController(
       AuthService authService,
       AuthIpRateLimiter ipRateLimiter,
-      ObjectProvider<SyncEventHub> syncEventHubProvider) {
-    this(authService, ipRateLimiter, syncEventHubProvider.getIfAvailable());
+      ObjectProvider<SyncEventHub> syncEventHubProvider,
+      ObjectProvider<AiProperties> aiPropertiesProvider) {
+    this(
+        authService,
+        ipRateLimiter,
+        syncEventHubProvider.getIfAvailable(),
+        aiPropertiesProvider.getIfAvailable());
   }
 
   public AuthController(AuthService authService, AuthIpRateLimiter ipRateLimiter) {
-    this(authService, ipRateLimiter, (SyncEventHub) null);
+    this(authService, ipRateLimiter, (SyncEventHub) null, (AiProperties) null);
   }
 
   AuthController(
       AuthService authService, AuthIpRateLimiter ipRateLimiter, SyncEventHub syncEventHub) {
+    this(authService, ipRateLimiter, syncEventHub, (AiProperties) null);
+  }
+
+  AuthController(
+      AuthService authService,
+      AuthIpRateLimiter ipRateLimiter,
+      SyncEventHub syncEventHub,
+      AiProperties aiProperties) {
     this.authService = authService;
     this.ipRateLimiter = ipRateLimiter;
     this.syncEventHub = syncEventHub;
+    this.aiProperties = aiProperties;
   }
 
   @PostMapping("/login")
@@ -88,6 +104,6 @@ public class AuthController {
 
   @GetMapping("/me")
   public ResponseEntity<AuthUserResponse> me(@AuthenticationPrincipal OwnerPrincipal principal) {
-    return ResponseEntity.ok(AuthUserResponse.from(principal));
+    return ResponseEntity.ok(AuthUserResponse.from(principal, aiProperties));
   }
 }

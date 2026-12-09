@@ -9,11 +9,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.luminaquadrant.auth.OwnerAccountInitializer;
+import com.luminaquadrant.auth.TestAuthCookieHelper;
 import com.luminaquadrant.auth.UserEntity;
 import com.luminaquadrant.auth.UserMapper;
 import com.luminaquadrant.focus.FocusSessionMapper;
 import com.luminaquadrant.restday.RestDayMapper;
 import com.luminaquadrant.task.TaskMapper;
+import jakarta.servlet.http.Cookie;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -28,7 +30,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -73,12 +74,13 @@ class ReviewStatisticsIntegrationTest {
     when(reviewMapper.selectOne(any())).thenReturn(null);
 
     mockMvc
-        .perform(get("/api/reviews/2026-10-28").session(login()))
+        .perform(get("/api/reviews/2026-10-28").cookie(loginCookie()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.date").value("2026-10-28"))
-        .andExpect(jsonPath("$.exists").value(false))
-        .andExpect(jsonPath("$.statistics.plannedCount").value(0))
-        .andExpect(jsonPath("$.statistics.completionRate").doesNotExist());
+        .andExpect(jsonPath("$.code").value(200))
+        .andExpect(jsonPath("$.data.date").value("2026-10-28"))
+        .andExpect(jsonPath("$.data.exists").value(false))
+        .andExpect(jsonPath("$.data.statistics.plannedCount").value(0))
+        .andExpect(jsonPath("$.data.statistics.completionRate").doesNotExist());
   }
 
   @Test
@@ -94,49 +96,56 @@ class ReviewStatisticsIntegrationTest {
     mockMvc
         .perform(
             put("/api/reviews/2026-10-28")
-                .session(login())
+                .cookie(loginCookie())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     "{\"wentWell\":\"  Good work  \",\"obstacles\":null,\"tomorrowImprovement\":null}"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.exists").value(true))
-        .andExpect(jsonPath("$.wentWell").value("Good work"));
+        .andExpect(jsonPath("$.data.exists").value(true))
+        .andExpect(jsonPath("$.data.wentWell").value("Good work"));
   }
 
   @Test
   void trendsReturnSevenAndThirtyCompleteDays() throws Exception {
-    MockHttpSession session = login();
+    Cookie authCookie = loginCookie();
 
     mockMvc
-        .perform(get("/api/statistics/trends?days=7").session(session))
+        .perform(get("/api/statistics/trends?days=7").cookie(authCookie))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.days").value(7))
-        .andExpect(jsonPath("$.startDate").value("2026-10-22"))
-        .andExpect(jsonPath("$.endDate").value("2026-10-28"))
-        .andExpect(jsonPath("$.items.length()").value(7))
-        .andExpect(jsonPath("$.items[0].reviewed").value(false));
+        .andExpect(jsonPath("$.data.days").value(7))
+        .andExpect(jsonPath("$.data.startDate").value("2026-10-22"))
+        .andExpect(jsonPath("$.data.endDate").value("2026-10-28"))
+        .andExpect(jsonPath("$.data.items.length()").value(7))
+        .andExpect(jsonPath("$.data.items[0].reviewed").value(false));
 
     mockMvc
-        .perform(get("/api/statistics/trends?days=30").session(session))
+        .perform(get("/api/statistics/trends?days=30").cookie(authCookie))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items.length()").value(30));
+        .andExpect(jsonPath("$.data.items.length()").value(30));
+
+    mockMvc
+        .perform(get("/api/statistics/heatmap?days=365").cookie(authCookie))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value(200))
+        .andExpect(jsonPath("$.data.days").value(365))
+        .andExpect(jsonPath("$.data.items.length()").value(365));
   }
 
   @Test
   void invalidDatesAndTrendWindowsReturnBadRequest() throws Exception {
-    MockHttpSession session = login();
+    Cookie authCookie = loginCookie();
 
     mockMvc
-        .perform(get("/api/statistics/trends?days=8").session(session))
+        .perform(get("/api/statistics/trends?days=8").cookie(authCookie))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("INVALID_TREND_DAYS"));
+        .andExpect(jsonPath("$.code").value(400));
     mockMvc
-        .perform(get("/api/reviews/not-a-date").session(session))
+        .perform(get("/api/reviews/not-a-date").cookie(authCookie))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        .andExpect(jsonPath("$.code").value(400));
   }
 
-  private MockHttpSession login() throws Exception {
+  private Cookie loginCookie() throws Exception {
     MvcResult result =
         mockMvc
             .perform(
@@ -145,7 +154,7 @@ class ReviewStatisticsIntegrationTest {
                     .content("{\"username\":\"owner\",\"password\":\"correct-password\"}"))
             .andExpect(status().isOk())
             .andReturn();
-    return (MockHttpSession) result.getRequest().getSession(false);
+    return TestAuthCookieHelper.extractAccessCookie(result);
   }
 
   @TestConfiguration

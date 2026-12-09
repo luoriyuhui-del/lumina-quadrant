@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -88,17 +90,20 @@ class TaskReopenAndBatchTest {
   }
 
   @Test
-  void batchCreateCreatesAllTasksInOrder() {
+  void batchCreateCreatesAllTasksInOrderWithSingleBatchInsert() {
     AtomicLong seq = new AtomicLong(10L);
     when(taskMapper.selectList(any())).thenReturn(List.of());
     doAnswer(
             invocation -> {
-              TaskEntity entity = invocation.getArgument(0);
-              entity.setId(seq.incrementAndGet());
-              return 1;
+              @SuppressWarnings("unchecked")
+              List<TaskEntity> batch = invocation.getArgument(0);
+              for (TaskEntity entity : batch) {
+                entity.setId(seq.incrementAndGet());
+              }
+              return batch.size();
             })
         .when(taskMapper)
-        .insert(any(TaskEntity.class));
+        .insertBatch(any());
 
     CreateTaskRequest r1 =
         new CreateTaskRequest(
@@ -114,9 +119,23 @@ class TaskReopenAndBatchTest {
             null,
             null,
             null,
-            null,
             null);
     CreateTaskRequest r2 =
+        new CreateTaskRequest(
+            "整理上线清单",
+            null,
+            null,
+            true,
+            true,
+            LocalDate.of(2026, 12, 2),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+    CreateTaskRequest r3 =
         new CreateTaskRequest(
             "取快递",
             null,
@@ -130,15 +149,21 @@ class TaskReopenAndBatchTest {
             null,
             null,
             null,
-            null,
             null);
 
     List<TaskResponse> created =
-        taskService.batchCreate(7L, new BatchCreateTasksRequest(List.of(r1, r2)));
+        taskService.batchCreate(7L, new BatchCreateTasksRequest(List.of(r1, r2, r3)));
 
-    assertThat(created).hasSize(2);
+    assertThat(created).hasSize(3);
     assertThat(created.get(0).quadrant()).isEqualTo(Quadrant.Q1);
-    assertThat(created.get(0).postponeCount()).isZero();
-    assertThat(created.get(1).quadrant()).isEqualTo(Quadrant.Q3);
+    assertThat(created.get(0).order()).isEqualTo(1024L);
+    assertThat(created.get(1).quadrant()).isEqualTo(Quadrant.Q1);
+    assertThat(created.get(1).order()).isEqualTo(2048L);
+    assertThat(created.get(2).quadrant()).isEqualTo(Quadrant.Q3);
+    assertThat(created.get(2).order()).isEqualTo(1024L);
+    // Q1 + Q3 仅预查 2 次 max(sort_order) + 1 次批量 insertBatch，绝不逐条 insert
+    verify(taskMapper, times(2)).selectList(any());
+    verify(taskMapper, times(1)).insertBatch(any());
+    verify(taskMapper, never()).insert(any(TaskEntity.class));
   }
 }

@@ -54,21 +54,28 @@ class BearerTokenAuthTest {
         mockMvc
             .perform(
                 post("/api/auth/login")
+                    .header(AuthCookieService.CLIENT_TYPE_HEADER, "miniprogram")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"username\":\"owner\",\"password\":\"correct-password\"}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.token").isNotEmpty())
+            .andExpect(jsonPath("$.code").value(200))
+            .andExpect(jsonPath("$.data.token").isNotEmpty())
             .andReturn();
 
     String token =
-        MAPPER.readTree(loginResult.getResponse().getContentAsString()).path("token").asString();
+        MAPPER
+            .readTree(loginResult.getResponse().getContentAsString())
+            .path("data")
+            .path("token")
+            .asString();
     assertThat(token).isNotBlank();
 
     // 不带 Session Cookie，仅凭 Authorization: Bearer 访问受保护接口
     mockMvc
         .perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.username").value("owner"));
+        .andExpect(jsonPath("$.code").value(200))
+        .andExpect(jsonPath("$.data.username").value("owner"));
 
     // 登出后吊销 Token
     mockMvc

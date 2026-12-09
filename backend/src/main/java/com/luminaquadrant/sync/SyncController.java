@@ -1,8 +1,8 @@
 package com.luminaquadrant.sync;
 
 import com.luminaquadrant.auth.OwnerPrincipal;
-import java.util.Map;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -32,11 +32,10 @@ public class SyncController {
   }
 
   @GetMapping("/status")
-  public Map<String, Object> status(@AuthenticationPrincipal OwnerPrincipal principal) {
-    return Map.of(
-        "mode",
-        syncEventHub.mode(),
-        "activeConnections",
-        syncEventHub.activeConnections(principal.getId()));
+  public ResponseEntity<SyncStatusResponse> status(
+      @AuthenticationPrincipal OwnerPrincipal principal) {
+    return ResponseEntity.ok(
+        new SyncStatusResponse(
+            syncEventHub.mode(), syncEventHub.activeConnections(principal.getId())));
   }
 }

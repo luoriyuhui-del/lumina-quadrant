@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -65,29 +66,45 @@ public class WeeklyReviewService {
   public WeeklyReviewResponse put(
       Long userId, LocalDate anyDateInWeek, UpsertWeeklyReviewRequest request) {
     LocalDate weekStart = normalizeWeekStart(anyDateInWeek);
+    String highlights = normalize(request.highlights());
+    String blockers = normalize(request.blockers());
+    String nextWeekFocus = normalize(request.nextWeekFocus());
     WeeklyReviewEntity existing = find(userId, weekStart);
     if (existing == null) {
       WeeklyReviewEntity entity = new WeeklyReviewEntity();
       entity.setUserId(userId);
       entity.setWeekStart(weekStart);
-      entity.setHighlights(normalize(request.highlights()));
-      entity.setBlockers(normalize(request.blockers()));
-      entity.setNextWeekFocus(normalize(request.nextWeekFocus()));
-      weeklyReviewMapper.insert(entity);
+      entity.setHighlights(highlights);
+      entity.setBlockers(blockers);
+      entity.setNextWeekFocus(nextWeekFocus);
+      try {
+        weeklyReviewMapper.insert(entity);
+      } catch (DuplicateKeyException ignored) {
+        // 并发双击首次保存同一周复盘：唯一键兜底后自动转为幂等更新，避免 409/500
+        WeeklyReviewEntity concurrent = find(userId, weekStart);
+        if (concurrent != null) {
+          updateExisting(concurrent.getId(), userId, highlights, blockers, nextWeekFocus);
+        }
+      }
     } else {
-      weeklyReviewMapper.update(
-          null,
-          Wrappers.<WeeklyReviewEntity>lambdaUpdate()
-              .eq(WeeklyReviewEntity::getId, existing.getId())
-              .eq(WeeklyReviewEntity::getUserId, userId)
-              .set(WeeklyReviewEntity::getHighlights, normalize(request.highlights()))
-              .set(WeeklyReviewEntity::getBlockers, normalize(request.blockers()))
-              .set(WeeklyReviewEntity::getNextWeekFocus, normalize(request.nextWeekFocus())));
+      updateExisting(existing.getId(), userId, highlights, blockers, nextWeekFocus);
     }
     if (syncEventHub != null) {
       syncEventHub.publish(userId, "REVIEW", "UPDATED", null, weekStart.toString());
     }
     return get(userId, weekStart);
+  }
+
+  private void updateExisting(
+      Long id, Long userId, String highlights, String blockers, String nextWeekFocus) {
+    weeklyReviewMapper.update(
+        null,
+        Wrappers.<WeeklyReviewEntity>lambdaUpdate()
+            .eq(WeeklyReviewEntity::getId, id)
+            .eq(WeeklyReviewEntity::getUserId, userId)
+            .set(WeeklyReviewEntity::getHighlights, highlights)
+            .set(WeeklyReviewEntity::getBlockers, blockers)
+            .set(WeeklyReviewEntity::getNextWeekFocus, nextWeekFocus));
   }
 
   public static LocalDate normalizeWeekStart(LocalDate date) {

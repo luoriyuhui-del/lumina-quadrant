@@ -1,15 +1,17 @@
 package com.luminaquadrant.config;
 
 import com.luminaquadrant.ai.AiProperties;
+import com.luminaquadrant.auth.AuthCookieService;
 import com.luminaquadrant.auth.AuthTokenService;
 import com.luminaquadrant.auth.BearerTokenAuthenticationFilter;
 import com.luminaquadrant.auth.OwnerProperties;
 import com.luminaquadrant.auth.OwnerUserDetailsService;
 import com.luminaquadrant.auth.UserMapper;
 import com.luminaquadrant.common.api.ApiErrorWriter;
+import com.luminaquadrant.common.api.ErrorCode;
+import com.luminaquadrant.common.api.TraceIdFilter;
 import com.luminaquadrant.sync.SyncClientContext;
 import jakarta.servlet.DispatcherType;
-import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -20,6 +22,7 @@ import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -56,7 +59,16 @@ public class SecurityConfig {
     config.setAllowedOrigins(securityProperties.resolvedCorsAllowedOrigins());
     config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     config.setAllowedHeaders(
-        List.of("Authorization", "Content-Type", "Accept", "X-Lumina-Client-Id", "Last-Event-ID"));
+        List.of(
+            "Authorization",
+            "Content-Type",
+            "Accept",
+            "X-Lumina-Client-Id",
+            AuthCookieService.CLIENT_TYPE_HEADER,
+            "Idempotency-Key",
+            TraceIdFilter.HEADER_NAME,
+            "Last-Event-ID"));
+    config.setExposedHeaders(List.of(TraceIdFilter.HEADER_NAME));
     config.setAllowCredentials(true);
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/**", config);
@@ -71,6 +83,7 @@ public class SecurityConfig {
       AuthTokenService tokenService,
       UserMapper userMapper)
       throws Exception {
+    TraceIdFilter traceIdFilter = new TraceIdFilter();
     SameOriginWriteFilter sameOriginFilter =
         new SameOriginWriteFilter(securityProperties, errorWriter);
     BearerTokenAuthenticationFilter bearerFilter =
@@ -79,6 +92,9 @@ public class SecurityConfig {
 
     http.cors(Customizer.withDefaults())
         .csrf(csrf -> csrf.disable())
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .addFilterBefore(traceIdFilter, UsernamePasswordAuthenticationFilter.class)
         .addFilterBefore(syncClientContext, UsernamePasswordAuthenticationFilter.class)
         .addFilterBefore(sameOriginFilter, UsernamePasswordAuthenticationFilter.class)
         .addFilterBefore(bearerFilter, UsernamePasswordAuthenticationFilter.class)
@@ -102,18 +118,10 @@ public class SecurityConfig {
                 exceptions
                     .authenticationEntryPoint(
                         (request, response, exception) ->
-                            errorWriter.write(
-                                response,
-                                HttpServletResponse.SC_UNAUTHORIZED,
-                                "UNAUTHORIZED",
-                                "请先登录"))
+                            errorWriter.write(response, ErrorCode.UNAUTHORIZED))
                     .accessDeniedHandler(
                         (request, response, exception) ->
-                            errorWriter.write(
-                                response,
-                                HttpServletResponse.SC_FORBIDDEN,
-                                "FORBIDDEN",
-                                "没有执行此操作的权限")))
+                            errorWriter.write(response, ErrorCode.FORBIDDEN)))
         .logout(logout -> logout.disable());
     return http.build();
   }

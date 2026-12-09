@@ -20,6 +20,7 @@ public class SecurityProperties {
   private int demoPerIpPerHour = 10;
   private int authPerIpPerMinute = 20;
   private boolean csrfOriginCheckEnabled = true;
+  private boolean trustProxyHeaders = false;
 
   public String getCorsAllowedOrigins() {
     return corsAllowedOrigins;
@@ -79,5 +80,13 @@ public class SecurityProperties {
 
   public void setCsrfOriginCheckEnabled(boolean csrfOriginCheckEnabled) {
     this.csrfOriginCheckEnabled = csrfOriginCheckEnabled;
+  }
+
+  public boolean isTrustProxyHeaders() {
+    return trustProxyHeaders;
+  }
+
+  public void setTrustProxyHeaders(boolean trustProxyHeaders) {
+    this.trustProxyHeaders = trustProxyHeaders;
   }
 }

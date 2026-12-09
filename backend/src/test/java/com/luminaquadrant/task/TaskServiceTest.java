@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -172,9 +174,8 @@ class TaskServiceTest {
     TaskEntity overdue = task(TaskStatus.TODO);
     TaskEntity today = task(TaskStatus.IN_PROGRESS);
     TaskEntity completed = task(TaskStatus.COMPLETED);
-    // 第一次 selectList 是「重复任务补生成」的扫描，这里没有重复任务
+    // GET /today 纯只读，不再执行重复任务写操作，直接查逾期/今日/今日已完成 3 组
     when(taskMapper.selectList(any()))
-        .thenReturn(new ArrayList<>())
         .thenReturn(new ArrayList<>(List.of(overdue)))
         .thenReturn(new ArrayList<>(List.of(today)))
         .thenReturn(new ArrayList<>(List.of(completed)));
@@ -184,6 +185,40 @@ class TaskServiceTest {
     assertThat(response.overdue()).containsExactly(TaskResponse.from(overdue));
     assertThat(response.today()).containsExactly(TaskResponse.from(today));
     assertThat(response.completedToday()).containsExactly(TaskResponse.from(completed));
+    verify(taskMapper, never()).insert(any(TaskEntity.class));
+  }
+
+  @Test
+  void listPageUsesSqlCountAndShortCircuitsOutOfRangePages() {
+    when(taskMapper.selectCount(any())).thenReturn(2L);
+    when(taskMapper.selectList(any())).thenReturn(new ArrayList<>(List.of(task(TaskStatus.TODO))));
+
+    TaskPageResponse firstPage = taskService.listPage(7L, null, null, null, 0, 1);
+    assertThat(firstPage.total()).isEqualTo(2L);
+    assertThat(firstPage.items()).hasSize(1);
+    assertThat(firstPage.hasMore()).isTrue();
+
+    TaskPageResponse emptyPage = taskService.listPage(7L, null, null, null, 5, 1);
+    assertThat(emptyPage.total()).isEqualTo(2L);
+    assertThat(emptyPage.items()).isEmpty();
+    assertThat(emptyPage.hasMore()).isFalse();
+    verify(taskMapper, times(1)).selectList(any());
+  }
+
+  @Test
+  void rollRecurringTasksSpawnsDueInstanceExplicitly() {
+    TaskEntity completedDaily = task(TaskStatus.COMPLETED);
+    completedDaily.setRepeatFreq("daily");
+    completedDaily.setPlannedDate(SHANGHAI_TODAY.minusDays(1));
+    completedDaily.setCompletedAt(NOW.minusSeconds(86_400));
+    when(taskMapper.selectList(any()))
+        .thenReturn(new ArrayList<>(List.of(completedDaily)))
+        .thenReturn(new ArrayList<>());
+
+    int spawned = taskService.rollRecurringTasksForUser(7L);
+
+    assertThat(spawned).isEqualTo(1);
+    verify(taskMapper).insert(any(TaskEntity.class));
   }
 
   @Test
@@ -202,8 +237,7 @@ class TaskServiceTest {
             new ReminderDetails("30m", null, null),
             new DueDetails("exact", LocalDate.of(2026, 10, 29), java.time.LocalTime.of(12, 0)),
             List.of("笔记", "笔记"),
-            List.of(42L),
-            null);
+            List.of(42L));
     when(taskMapper.selectList(any())).thenReturn(new ArrayList<>(List.of(task(TaskStatus.TODO))));
 
     TaskResponse response = taskService.create(7L, request);
@@ -236,6 +270,27 @@ class TaskServiceTest {
   }
 
   @Test
+  void rejectsMultiHopCyclicDependenciesOnDemand() {
+    TaskEntity existing = task(TaskStatus.TODO);
+    TaskEntity hop1 = task(TaskStatus.TODO);
+    hop1.setId(43L);
+    hop1.setDependsOn("[44]");
+    TaskEntity hop2 = task(TaskStatus.TODO);
+    hop2.setId(44L);
+    hop2.setDependsOn("[42]");
+    when(taskMapper.selectOne(any())).thenReturn(existing);
+    when(taskMapper.selectList(any()))
+        .thenReturn(new ArrayList<>(List.of(hop1)))
+        .thenReturn(new ArrayList<>(List.of(hop2)));
+    UpdateTaskRequest request = new UpdateTaskRequest();
+    request.setDependsOn(List.of(43L));
+
+    assertThatThrownBy(() -> taskService.update(7L, 42L, request))
+        .isInstanceOfSatisfying(
+            ApiException.class, error -> assertThat(error.getStatus().value()).isEqualTo(400));
+  }
+
+  @Test
   void movesTaskIntoTargetQuadrantBetweenPeers() {
     TaskEntity existing = task(TaskStatus.TODO);
     TaskEntity first = task(TaskStatus.TODO);
@@ -256,6 +311,30 @@ class TaskServiceTest {
 
     assertThat(response.quadrant()).isEqualTo(Quadrant.Q1);
     assertThat(response.order()).isEqualTo(1536L);
+  }
+
+  @Test
+  void stopsInProgressTaskBackToTodoAndClearsStartedAt() {
+    TaskEntity inProgress = task(TaskStatus.IN_PROGRESS);
+    inProgress.setStartedAt(NOW);
+    TaskEntity stopped = task(TaskStatus.TODO);
+    stopped.setStartedAt(null);
+    when(taskMapper.selectOne(any())).thenReturn(inProgress, stopped);
+    when(taskMapper.update(isNull(), any())).thenReturn(1);
+
+    TaskResponse response = taskService.stop(7L, 42L);
+
+    assertThat(response.status()).isEqualTo(TaskStatus.TODO);
+    assertThat(response.startedAt()).isNull();
+  }
+
+  @Test
+  void rejectsStoppingTaskThatIsNotInProgress() {
+    when(taskMapper.selectOne(any())).thenReturn(task(TaskStatus.TODO));
+
+    assertThatThrownBy(() -> taskService.stop(7L, 42L))
+        .isInstanceOfSatisfying(
+            ApiException.class, error -> assertThat(error.getStatus().value()).isEqualTo(409));
   }
 
   private TaskEntity task(TaskStatus status) {

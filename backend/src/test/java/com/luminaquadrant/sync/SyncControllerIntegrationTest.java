@@ -86,7 +86,11 @@ class SyncControllerIntegrationTest {
             .andExpect(status().isOk())
             .andReturn();
     String token =
-        objectMapper.readTree(loginResult.getResponse().getContentAsString()).get("token").asText();
+        objectMapper
+            .readTree(loginResult.getResponse().getContentAsString())
+            .path("data")
+            .path("token")
+            .asString();
 
     mockMvc
         .perform(
@@ -99,6 +103,7 @@ class SyncControllerIntegrationTest {
     mockMvc
         .perform(get("/api/sync/status").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.mode").value("LOCAL"));
+        .andExpect(jsonPath("$.code").value(200))
+        .andExpect(jsonPath("$.data.mode").value("LOCAL"));
   }
 }

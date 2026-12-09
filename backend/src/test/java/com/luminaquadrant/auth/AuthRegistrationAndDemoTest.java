@@ -11,9 +11,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.luminaquadrant.focus.FocusSessionMapper;
+import com.luminaquadrant.restday.RestDayMapper;
 import com.luminaquadrant.review.DailyReviewMapper;
 import com.luminaquadrant.review.WeeklyReviewMapper;
 import com.luminaquadrant.task.TaskMapper;
+import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
@@ -24,7 +26,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -46,6 +47,7 @@ class AuthRegistrationAndDemoTest {
   @MockitoBean private FocusSessionMapper focusSessionMapper;
   @MockitoBean private DailyReviewMapper dailyReviewMapper;
   @MockitoBean private WeeklyReviewMapper weeklyReviewMapper;
+  @MockitoBean private RestDayMapper restDayMapper;
 
   private final AtomicLong ids = new AtomicLong(100L);
 
@@ -73,16 +75,17 @@ class AuthRegistrationAndDemoTest {
                     .content(
                         "{\"username\":\"alice_01\",\"displayName\":\"爱丽丝\",\"password\":\"secret1234\"}"))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.username").value("alice_01"))
-            .andExpect(jsonPath("$.displayName").value("爱丽丝"))
-            .andExpect(jsonPath("$.demo").value(false))
+            .andExpect(jsonPath("$.code").value(200))
+            .andExpect(jsonPath("$.data.username").value("alice_01"))
+            .andExpect(jsonPath("$.data.displayName").value("爱丽丝"))
+            .andExpect(jsonPath("$.data.demo").value(false))
             .andReturn();
 
-    MockHttpSession session = (MockHttpSession) result.getRequest().getSession(false);
+    Cookie authCookie = TestAuthCookieHelper.extractAccessCookie(result);
     mockMvc
-        .perform(get("/api/auth/me").session(session))
+        .perform(get("/api/auth/me").cookie(authCookie))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.username").value("alice_01"));
+        .andExpect(jsonPath("$.data.username").value("alice_01"));
   }
 
   @Test
@@ -95,7 +98,7 @@ class AuthRegistrationAndDemoTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"owner\",\"password\":\"secret1234\"}"))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("USERNAME_TAKEN"));
+        .andExpect(jsonPath("$.code").value(409));
 
     mockMvc
         .perform(
@@ -103,7 +106,7 @@ class AuthRegistrationAndDemoTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"bob\",\"password\":\"short\"}"))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        .andExpect(jsonPath("$.code").value(400));
   }
 
   @Test
@@ -112,14 +115,17 @@ class AuthRegistrationAndDemoTest {
         mockMvc
             .perform(post("/api/auth/demo"))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.demo").value(true))
-            .andExpect(jsonPath("$.displayName").value("体验访客"))
+            .andExpect(jsonPath("$.code").value(200))
+            .andExpect(jsonPath("$.data.demo").value(true))
+            .andExpect(jsonPath("$.data.displayName").value("体验访客"))
             .andReturn();
 
-    MockHttpSession demoSession = (MockHttpSession) result.getRequest().getSession(false);
+    Cookie demoCookie = TestAuthCookieHelper.extractAccessCookie(result);
     mockMvc
-        .perform(post("/api/auth/demo/reset").session(demoSession))
+        .perform(post("/api/auth/demo/reset").cookie(demoCookie))
         .andExpect(status().isNoContent());
+
+    verify(restDayMapper).delete(any());
   }
 
   @Test
@@ -141,11 +147,11 @@ class AuthRegistrationAndDemoTest {
             .andExpect(status().isOk())
             .andReturn();
 
-    MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+    Cookie authCookie = TestAuthCookieHelper.extractAccessCookie(login);
     mockMvc
-        .perform(post("/api/auth/demo/reset").session(session))
+        .perform(post("/api/auth/demo/reset").cookie(authCookie))
         .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        .andExpect(jsonPath("$.code").value(403));
   }
 
   @Test

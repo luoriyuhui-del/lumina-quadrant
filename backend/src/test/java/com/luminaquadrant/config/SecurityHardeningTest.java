@@ -73,7 +73,11 @@ class SecurityHardeningTest {
             .andExpect(status().isOk())
             .andReturn();
     bearerToken =
-        MAPPER.readTree(login.getResponse().getContentAsString()).path("token").asString();
+        MAPPER
+            .readTree(login.getResponse().getContentAsString())
+            .path("data")
+            .path("token")
+            .asString();
   }
 
   @Test
@@ -90,7 +94,7 @@ class SecurityHardeningTest {
             post("/api/auth/logout")
                 .header(HttpHeaders.REFERER, "https://evil.attacker.example/csrf.html"))
         .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.code").value("CSRF_ORIGIN_MISMATCH"));
+        .andExpect(jsonPath("$.code").value(403));
 
     // 3. 合法白名单 Origin 放行
     mockMvc
@@ -124,6 +128,7 @@ class SecurityHardeningTest {
     existing.setStatus(TaskStatus.TODO);
     existing.setRepeatFreq("never");
     when(taskMapper.selectOne(any())).thenReturn(existing);
+    when(taskMapper.selectCount(any())).thenReturn(1L);
     when(taskMapper.selectList(any())).thenReturn(List.of(existing));
 
     // 小程序 PUT 更新兼容
@@ -134,7 +139,8 @@ class SecurityHardeningTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"微信端PUT更新\"}"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.title").value("微信端PUT更新"));
+        .andExpect(jsonPath("$.code").value(200))
+        .andExpect(jsonPath("$.data.title").value("微信端PUT更新"));
 
     // 标准分页端点
     mockMvc
@@ -142,10 +148,11 @@ class SecurityHardeningTest {
             get("/api/tasks/page?page=0&size=20")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.page").value(0))
-        .andExpect(jsonPath("$.size").value(20))
-        .andExpect(jsonPath("$.total").value(1))
-        .andExpect(jsonPath("$.hasMore").value(false));
+        .andExpect(jsonPath("$.code").value(200))
+        .andExpect(jsonPath("$.data.page").value(0))
+        .andExpect(jsonPath("$.data.size").value(20))
+        .andExpect(jsonPath("$.data.total").value(1))
+        .andExpect(jsonPath("$.data.hasMore").value(false));
   }
 
   @Test
@@ -181,5 +188,30 @@ class SecurityHardeningTest {
               assertThat(apiEx.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
               assertThat(apiEx.getCode()).isEqualTo("AUTH_RATE_LIMITED");
             });
+
+    // 默认不信任代理头时忽略客户端伪造的 X-Forwarded-For
+    MockHttpServletRequest spoofed = new MockHttpServletRequest();
+    spoofed.setRemoteAddr("198.51.100.7");
+    spoofed.addHeader("X-Forwarded-For", "1.2.3.4, 5.6.7.8");
+    assertThat(AuthIpRateLimiter.resolveClientIp(spoofed, false)).isEqualTo("198.51.100.7");
+    // 开启代理信任后取最右端代理追加的真实 IP（防左端伪造）
+    assertThat(AuthIpRateLimiter.resolveClientIp(spoofed, true)).isEqualTo("5.6.7.8");
+  }
+
+  @Test
+  void rejectsOversizedTaskNotesWith400ValidationFailed() throws Exception {
+    String hugeNotes = "a".repeat(5001);
+    String body =
+        "{\"title\":\"校验超长备注\",\"notes\":\""
+            + hugeNotes
+            + "\",\"important\":true,\"urgent\":false}";
+    mockMvc
+        .perform(
+            post("/api/tasks")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value(400));
   }
 }

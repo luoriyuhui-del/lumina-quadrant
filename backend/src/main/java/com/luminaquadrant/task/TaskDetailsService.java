@@ -150,6 +150,8 @@ final class TaskDetailsService {
     task.setTags(TaskJson.write(List.copyOf(normalized)));
   }
 
+  private static final int MAX_DEPENDENCY_TRAVERSAL_NODES = 512;
+
   private void applyDependencies(TaskEntity task, Long userId, List<Long> dependencies) {
     if (dependencies == null) {
       task.setDependsOn(TaskJson.write(List.of()));
@@ -166,38 +168,83 @@ final class TaskDetailsService {
     if (task.getId() != null && normalized.contains(task.getId())) {
       throw validation("任务不能依赖自身");
     }
-    List<TaskEntity> owned =
-        taskMapper.selectList(Wrappers.<TaskEntity>lambdaQuery().eq(TaskEntity::getUserId, userId));
-    Map<Long, TaskEntity> byId = new HashMap<>();
-    for (TaskEntity candidate : owned) byId.put(candidate.getId(), candidate);
+    // 仅按需查询本次引用的依赖 ID，彻底避免拉取用户全量任务表
+    List<TaskEntity> directDeps =
+        taskMapper.selectList(
+            Wrappers.<TaskEntity>lambdaQuery()
+                .select(TaskEntity::getId, TaskEntity::getDependsOn)
+                .eq(TaskEntity::getUserId, userId)
+                .in(TaskEntity::getId, normalized));
+    Map<Long, List<Long>> loadedDeps = new HashMap<>();
+    if (directDeps != null) {
+      for (TaskEntity dep : directDeps) {
+        if (dep.getId() != null) {
+          loadedDeps.put(dep.getId(), TaskJson.readDependencies(dep.getDependsOn()));
+        }
+      }
+    }
     for (Long dependency : normalized) {
-      if (!byId.containsKey(dependency)) {
+      if (!loadedDeps.containsKey(dependency)) {
         throw new ApiException(HttpStatus.NOT_FOUND, "TASK_NOT_FOUND", "依赖任务不存在");
       }
     }
     if (task.getId() != null) {
-      Map<Long, List<Long>> graph = new HashMap<>();
-      for (TaskEntity candidate : owned) {
-        graph.put(candidate.getId(), TaskJson.readDependencies(candidate.getDependsOn()));
-      }
-      graph.put(task.getId(), normalized);
-      for (Long dependency : normalized) {
-        if (reaches(dependency, task.getId(), graph, new HashSet<>())) {
-          throw validation("任务依赖不能形成循环");
-        }
-      }
+      detectCycleOnDemand(userId, task.getId(), normalized, loadedDeps);
     }
     task.setDependsOn(TaskJson.write(normalized));
   }
 
-  private boolean reaches(
-      Long current, Long target, Map<Long, List<Long>> graph, Set<Long> visited) {
-    if (current.equals(target)) return true;
-    if (!visited.add(current)) return false;
-    for (Long next : graph.getOrDefault(current, List.of())) {
-      if (reaches(next, target, graph, visited)) return true;
+  /** 按需逐层 BFS 环检测：仅查询可达依赖链上的节点，命中即停，绝不加载全量任务。 */
+  private void detectCycleOnDemand(
+      Long userId, Long targetTaskId, List<Long> initialFrontier, Map<Long, List<Long>> cache) {
+    Set<Long> visited = new HashSet<>(initialFrontier);
+    Set<Long> nextLayer = new LinkedHashSet<>();
+
+    for (Long depId : initialFrontier) {
+      for (Long next : cache.getOrDefault(depId, List.of())) {
+        if (targetTaskId.equals(next)) {
+          throw validation("任务依赖不能形成循环");
+        }
+        if (visited.add(next)) {
+          nextLayer.add(next);
+        }
+      }
     }
-    return false;
+
+    while (!nextLayer.isEmpty() && visited.size() <= MAX_DEPENDENCY_TRAVERSAL_NODES) {
+      List<Long> toFetch = nextLayer.stream().filter(id -> !cache.containsKey(id)).toList();
+      if (!toFetch.isEmpty()) {
+        List<TaskEntity> fetched =
+            taskMapper.selectList(
+                Wrappers.<TaskEntity>lambdaQuery()
+                    .select(TaskEntity::getId, TaskEntity::getDependsOn)
+                    .eq(TaskEntity::getUserId, userId)
+                    .in(TaskEntity::getId, toFetch));
+        for (Long id : toFetch) {
+          cache.put(id, List.of());
+        }
+        if (fetched != null) {
+          for (TaskEntity entity : fetched) {
+            if (entity.getId() != null) {
+              cache.put(entity.getId(), TaskJson.readDependencies(entity.getDependsOn()));
+            }
+          }
+        }
+      }
+
+      Set<Long> upcoming = new LinkedHashSet<>();
+      for (Long current : nextLayer) {
+        for (Long next : cache.getOrDefault(current, List.of())) {
+          if (targetTaskId.equals(next)) {
+            throw validation("任务依赖不能形成循环");
+          }
+          if (visited.add(next)) {
+            upcoming.add(next);
+          }
+        }
+      }
+      nextLayer = upcoming;
+    }
   }
 
   private void applyDue(TaskEntity task, DueDetails due) {

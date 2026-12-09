@@ -46,6 +46,7 @@ public class SyncEventHub implements DisposableBean {
   private final boolean redisPubSubReady;
   private final ConcurrentHashMap<Long, CopyOnWriteArrayList<ClientSession>> sessions =
       new ConcurrentHashMap<>();
+  private final Object sessionLock = new Object();
   private final AtomicInteger totalConnections = new AtomicInteger(0);
   private final ExecutorService dispatchExecutor = Executors.newVirtualThreadPerTaskExecutor();
   private final ScheduledExecutorService heartbeatScheduler =
@@ -155,21 +156,34 @@ public class SyncEventHub implements DisposableBean {
             SyncClientContext.sanitize(clientId),
             emitter);
 
-    CopyOnWriteArrayList<ClientSession> userSessions =
-        sessions.computeIfAbsent(userId, ignored -> new CopyOnWriteArrayList<>());
+    java.util.List<SseEmitter> evictedEmitters = new java.util.ArrayList<>();
+    int currentUserConnections;
+    synchronized (sessionLock) {
+      CopyOnWriteArrayList<ClientSession> userSessions =
+          sessions.computeIfAbsent(userId, ignored -> new CopyOnWriteArrayList<>());
 
-    while (userSessions.size() >= MAX_CONNECTIONS_PER_USER) {
-      ClientSession oldest = userSessions.removeFirst();
-      totalConnections.decrementAndGet();
-      completeQuietly(oldest.emitter());
+      while (userSessions.size() >= MAX_CONNECTIONS_PER_USER) {
+        ClientSession oldest = userSessions.removeFirst();
+        totalConnections.decrementAndGet();
+        evictedEmitters.add(oldest.emitter());
+      }
+
+      while (totalConnections.get() >= MAX_TOTAL_CONNECTIONS) {
+        SseEmitter evicted = evictAnyOldestSessionLocked();
+        if (evicted == null) {
+          break;
+        }
+        evictedEmitters.add(evicted);
+      }
+
+      userSessions.add(session);
+      totalConnections.incrementAndGet();
+      currentUserConnections = userSessions.size();
     }
 
-    if (totalConnections.get() >= MAX_TOTAL_CONNECTIONS) {
-      evictAnyOldestSession();
+    for (SseEmitter evicted : evictedEmitters) {
+      completeQuietly(evicted);
     }
-
-    userSessions.add(session);
-    totalConnections.incrementAndGet();
 
     Runnable cleanup = () -> removeSession(session);
     emitter.onCompletion(cleanup);
@@ -191,7 +205,7 @@ public class SyncEventHub implements DisposableBean {
                       "serverTime",
                       clock.millis(),
                       "activeConnections",
-                      userSessions.size())));
+                      currentUserConnections)));
     } catch (IOException | IllegalStateException ex) {
       removeSession(session);
       completeQuietly(emitter);
@@ -285,28 +299,30 @@ public class SyncEventHub implements DisposableBean {
   }
 
   private void removeSession(ClientSession session) {
-    CopyOnWriteArrayList<ClientSession> list = sessions.get(session.userId());
-    if (list != null && list.remove(session)) {
-      totalConnections.decrementAndGet();
-      if (list.isEmpty()) {
-        sessions.remove(session.userId(), list);
+    synchronized (sessionLock) {
+      CopyOnWriteArrayList<ClientSession> list = sessions.get(session.userId());
+      if (list != null && list.remove(session)) {
+        totalConnections.decrementAndGet();
+        if (list.isEmpty()) {
+          sessions.remove(session.userId(), list);
+        }
       }
     }
   }
 
-  private void evictAnyOldestSession() {
+  private SseEmitter evictAnyOldestSessionLocked() {
     for (Map.Entry<Long, CopyOnWriteArrayList<ClientSession>> entry : sessions.entrySet()) {
       CopyOnWriteArrayList<ClientSession> list = entry.getValue();
       if (list != null && !list.isEmpty()) {
         ClientSession evicted = list.removeFirst();
         totalConnections.decrementAndGet();
-        completeQuietly(evicted.emitter());
         if (list.isEmpty()) {
           sessions.remove(entry.getKey(), list);
         }
-        return;
+        return evicted.emitter();
       }
     }
+    return null;
   }
 
   private boolean isRedisActive() {

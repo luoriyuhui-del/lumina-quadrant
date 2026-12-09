@@ -52,23 +52,32 @@ public class TrendsService {
     }
     LocalDate endDate = LocalDate.now(clock.withZone(TaskService.BUSINESS_ZONE));
     LocalDate startDate = endDate.minusDays(days - 1L);
-    Map<LocalDate, DailyStatistics> statistics =
-        statisticsService.forRange(userId, startDate, endDate);
-    Map<Quadrant, Integer> breakdown =
-        statisticsService.quadrantBreakdown(userId, startDate, endDate);
+    boolean includeFlowProfile = days <= 90;
+
+    Map<LocalDate, DailyStatistics> statistics;
+    Map<Quadrant, Integer> breakdown;
+    FlowWindowProfile flowProfile;
+
+    RangeStatisticsSummary summary =
+        statisticsService.summarizeRange(userId, startDate, endDate, includeFlowProfile);
+    if (summary != null) {
+      statistics = summary.daily();
+      breakdown = summary.quadrantBreakdown();
+      flowProfile = summary.flowProfile();
+    } else {
+      // 兼容仅打桩了 forRange 的单测场景
+      statistics = statisticsService.forRange(userId, startDate, endDate);
+      breakdown = statisticsService.quadrantBreakdown(userId, startDate, endDate);
+      flowProfile =
+          includeFlowProfile
+              ? statisticsService.flowWindowProfile(userId, startDate, endDate)
+              : null;
+    }
+
     if (breakdown == null || breakdown.isEmpty()) {
       breakdown = DailyStatisticsService.emptyQuadrantBreakdown();
     }
-    Set<LocalDate> reviewDates =
-        reviewMapper
-            .selectList(
-                Wrappers.<DailyReviewEntity>lambdaQuery()
-                    .eq(DailyReviewEntity::getUserId, userId)
-                    .ge(DailyReviewEntity::getReviewDate, startDate)
-                    .le(DailyReviewEntity::getReviewDate, endDate))
-            .stream()
-            .map(DailyReviewEntity::getReviewDate)
-            .collect(Collectors.toSet());
+    Set<LocalDate> reviewDates = queryReviewDates(userId, startDate, endDate);
     Set<LocalDate> restDates =
         restDayService == null ? Set.of() : restDayService.datesInRange(userId, startDate, endDate);
     List<TrendDayResponse> items =
@@ -82,9 +91,47 @@ public class TrendsService {
                         restDates.contains(entry.getKey())))
             .toList();
     int totalFocusMinutes = items.stream().mapToInt(TrendDayResponse::focusMinutes).sum();
-    FlowWindowProfile flowProfile =
-        days <= 90 ? statisticsService.flowWindowProfile(userId, startDate, endDate) : null;
     return new TrendsResponse(
         days, startDate, endDate, totalFocusMinutes, breakdown, items, flowProfile);
+  }
+
+  /** 轻量热力图聚合接口：只查区间内已完成数、复盘日与休整日，不计算全量指标或专注窗口。 */
+  public HeatmapResponse heatmap(Long userId, int days) {
+    if (!ALLOWED_DAYS.contains(days)) {
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST, "INVALID_TREND_DAYS", "趋势统计天数仅支持 7、30、90、180 或 365");
+    }
+    LocalDate endDate = LocalDate.now(clock.withZone(TaskService.BUSINESS_ZONE));
+    LocalDate startDate = endDate.minusDays(days - 1L);
+    Map<LocalDate, Integer> completedByDate =
+        statisticsService.completedCountsByDate(userId, startDate, endDate);
+    Set<LocalDate> reviewDates = queryReviewDates(userId, startDate, endDate);
+    Set<LocalDate> restDates =
+        restDayService == null ? Set.of() : restDayService.datesInRange(userId, startDate, endDate);
+
+    List<HeatmapDayResponse> items = new java.util.ArrayList<>(days);
+    for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
+      items.add(
+          new HeatmapDayResponse(
+              date,
+              completedByDate.getOrDefault(date, 0),
+              reviewDates.contains(date),
+              restDates.contains(date)));
+    }
+    return new HeatmapResponse(days, startDate, endDate, items);
+  }
+
+  private Set<LocalDate> queryReviewDates(Long userId, LocalDate startDate, LocalDate endDate) {
+    List<DailyReviewEntity> rows =
+        reviewMapper.selectList(
+            Wrappers.<DailyReviewEntity>lambdaQuery()
+                .select(DailyReviewEntity::getReviewDate)
+                .eq(DailyReviewEntity::getUserId, userId)
+                .ge(DailyReviewEntity::getReviewDate, startDate)
+                .le(DailyReviewEntity::getReviewDate, endDate));
+    if (rows == null || rows.isEmpty()) {
+      return Set.of();
+    }
+    return rows.stream().map(DailyReviewEntity::getReviewDate).collect(Collectors.toSet());
   }
 }

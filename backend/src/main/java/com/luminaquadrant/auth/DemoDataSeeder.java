@@ -3,6 +3,8 @@ package com.luminaquadrant.auth;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.luminaquadrant.focus.FocusSessionEntity;
 import com.luminaquadrant.focus.FocusSessionMapper;
+import com.luminaquadrant.restday.RestDayEntity;
+import com.luminaquadrant.restday.RestDayMapper;
 import com.luminaquadrant.review.DailyReviewEntity;
 import com.luminaquadrant.review.DailyReviewMapper;
 import com.luminaquadrant.review.WeeklyReviewEntity;
@@ -19,6 +21,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,7 +33,25 @@ public class DemoDataSeeder {
   private final FocusSessionMapper focusSessionMapper;
   private final DailyReviewMapper dailyReviewMapper;
   private final WeeklyReviewMapper weeklyReviewMapper;
+  private final RestDayMapper restDayMapper;
   private final Clock clock;
+
+  @Autowired
+  public DemoDataSeeder(
+      TaskMapper taskMapper,
+      FocusSessionMapper focusSessionMapper,
+      DailyReviewMapper dailyReviewMapper,
+      WeeklyReviewMapper weeklyReviewMapper,
+      ObjectProvider<RestDayMapper> restDayMapperProvider,
+      Clock clock) {
+    this(
+        taskMapper,
+        focusSessionMapper,
+        dailyReviewMapper,
+        weeklyReviewMapper,
+        restDayMapperProvider.getIfAvailable(),
+        clock);
+  }
 
   public DemoDataSeeder(
       TaskMapper taskMapper,
@@ -37,10 +59,27 @@ public class DemoDataSeeder {
       DailyReviewMapper dailyReviewMapper,
       WeeklyReviewMapper weeklyReviewMapper,
       Clock clock) {
+    this(
+        taskMapper,
+        focusSessionMapper,
+        dailyReviewMapper,
+        weeklyReviewMapper,
+        (RestDayMapper) null,
+        clock);
+  }
+
+  DemoDataSeeder(
+      TaskMapper taskMapper,
+      FocusSessionMapper focusSessionMapper,
+      DailyReviewMapper dailyReviewMapper,
+      WeeklyReviewMapper weeklyReviewMapper,
+      RestDayMapper restDayMapper,
+      Clock clock) {
     this.taskMapper = taskMapper;
     this.focusSessionMapper = focusSessionMapper;
     this.dailyReviewMapper = dailyReviewMapper;
     this.weeklyReviewMapper = weeklyReviewMapper;
+    this.restDayMapper = restDayMapper;
     this.clock = clock;
   }
 
@@ -52,6 +91,10 @@ public class DemoDataSeeder {
         Wrappers.<WeeklyReviewEntity>lambdaQuery().eq(WeeklyReviewEntity::getUserId, userId));
     dailyReviewMapper.delete(
         Wrappers.<DailyReviewEntity>lambdaQuery().eq(DailyReviewEntity::getUserId, userId));
+    if (restDayMapper != null) {
+      restDayMapper.delete(
+          Wrappers.<RestDayEntity>lambdaQuery().eq(RestDayEntity::getUserId, userId));
+    }
     taskMapper.delete(Wrappers.<TaskEntity>lambdaQuery().eq(TaskEntity::getUserId, userId));
   }
 

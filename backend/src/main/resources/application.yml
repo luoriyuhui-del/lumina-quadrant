@@ -57,17 +57,11 @@ app:
     demo-per-ip-per-hour: ${LUMINA_AUTH_DEMO_PER_IP_PER_HOUR:10}
     auth-per-ip-per-minute: ${LUMINA_AUTH_PER_IP_PER_MINUTE:20}
     csrf-origin-check-enabled: ${LUMINA_CSRF_ORIGIN_CHECK_ENABLED:true}
+    trust-proxy-headers: ${LUMINA_TRUST_PROXY_HEADERS:false}
 
 server:
-  # 会话保持：Spring Boot 的 session 配置在 server.servlet.session 下。
-  # 原先写成 spring.servlet.session 是被静默忽略的，实际一直吃 Tomcat 默认的 30 分钟。
-  servlet:
-    session:
-      timeout: 12h
-      cookie:
-        http-only: true
-        same-site: strict
-        secure: ${SESSION_COOKIE_SECURE:false}
+  # 鉴权采用无状态 HttpOnly Cookie（lumina_access_token，SameSite=Lax，Secure 由 X-Forwarded-Proto/scheme 动态推导）
+  # 与小程序 Bearer Token 双轨机制，不依赖 Tomcat JSESSIONID 会话。
   # 8082：避开本机 8080 上的其它项目。
   # 注意：运行环境会注入 SERVER__PORT（双下划线），Spring Boot 会把它规范化成 server.port，
   # 且环境变量优先级高于本文件，所以端口可能被随机改写。

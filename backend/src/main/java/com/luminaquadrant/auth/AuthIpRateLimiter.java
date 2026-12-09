@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
@@ -31,6 +32,7 @@ import org.springframework.util.StringUtils;
 public class AuthIpRateLimiter {
 
   private static final Logger log = LoggerFactory.getLogger(AuthIpRateLimiter.class);
+  private static final int MAX_FALLBACK_BUCKETS = 4096;
   private static final DefaultRedisScript<Long> ACQUIRE_SCRIPT =
       new DefaultRedisScript<>(
           """
@@ -81,7 +83,7 @@ public class AuthIpRateLimiter {
   public void checkDemo(HttpServletRequest request) {
     check(
         "demo",
-        resolveClientIp(request),
+        resolveClientIp(request, securityProperties.isTrustProxyHeaders()),
         securityProperties.resolvedDemoPerIpPerHour(),
         Duration.ofHours(1),
         "当前 IP 创建演示空间过于频繁，请稍后再试");
@@ -90,7 +92,7 @@ public class AuthIpRateLimiter {
   public void checkLogin(HttpServletRequest request) {
     check(
         "login",
-        resolveClientIp(request),
+        resolveClientIp(request, securityProperties.isTrustProxyHeaders()),
         securityProperties.resolvedAuthPerIpPerMinute(),
         Duration.ofMinutes(1),
         "登录尝试过于频繁，请 1 分钟后再试");
@@ -99,7 +101,7 @@ public class AuthIpRateLimiter {
   public void checkRegister(HttpServletRequest request) {
     check(
         "register",
-        resolveClientIp(request),
+        resolveClientIp(request, securityProperties.isTrustProxyHeaders()),
         securityProperties.resolvedAuthPerIpPerMinute(),
         Duration.ofMinutes(1),
         "注册请求过于频繁，请稍后再试");
@@ -136,6 +138,7 @@ public class AuthIpRateLimiter {
     }
 
     Instant cutoff = now.minus(window);
+    evictFallbackBucketsIfNeeded(cutoff);
     Deque<Instant> bucket = fallbackBuckets.computeIfAbsent(key, ignored -> new ArrayDeque<>());
     synchronized (bucket) {
       while (!bucket.isEmpty() && bucket.peekFirst().isBefore(cutoff)) {
@@ -148,20 +151,58 @@ public class AuthIpRateLimiter {
     }
   }
 
+  private void evictFallbackBucketsIfNeeded(Instant cutoff) {
+    if (fallbackBuckets.size() < MAX_FALLBACK_BUCKETS) {
+      return;
+    }
+    for (Map.Entry<String, Deque<Instant>> entry : fallbackBuckets.entrySet()) {
+      Deque<Instant> bucket = entry.getValue();
+      boolean empty;
+      synchronized (bucket) {
+        while (!bucket.isEmpty() && bucket.peekFirst().isBefore(cutoff)) {
+          bucket.removeFirst();
+        }
+        empty = bucket.isEmpty();
+      }
+      if (empty) {
+        fallbackBuckets.remove(entry.getKey(), bucket);
+      }
+    }
+    if (fallbackBuckets.size() >= MAX_FALLBACK_BUCKETS) {
+      fallbackBuckets.clear();
+    }
+  }
+
   public static String resolveClientIp(HttpServletRequest request) {
+    return resolveClientIp(request, false);
+  }
+
+  /**
+   * 解析客户端 IP：
+   *
+   * <p>仅当明确开启 {@code trustProxyHeaders}（如生产环境位于单层可信 Nginx 反代后，且 Nginx 覆盖 {@code X-Real-IP}/{@code
+   * X-Forwarded-For} 为 {@code $remote_addr}）时才读取代理头；且对 {@code X-Forwarded-For}
+   * 取最右端（由最近一层可信代理写入）而非可被客户端伪造的最左端。直连模式一律使用 {@code request.getRemoteAddr()}。
+   */
+  public static String resolveClientIp(HttpServletRequest request, boolean trustProxyHeaders) {
     if (request == null) {
       return "unknown";
     }
-    String forwarded = request.getHeader("X-Forwarded-For");
-    if (StringUtils.hasText(forwarded)) {
-      String first = forwarded.split(",")[0].trim();
-      if (StringUtils.hasText(first)) {
-        return first;
+    if (trustProxyHeaders) {
+      String realIp = request.getHeader("X-Real-IP");
+      if (StringUtils.hasText(realIp)) {
+        return realIp.trim();
       }
-    }
-    String realIp = request.getHeader("X-Real-IP");
-    if (StringUtils.hasText(realIp)) {
-      return realIp.trim();
+      String forwarded = request.getHeader("X-Forwarded-For");
+      if (StringUtils.hasText(forwarded)) {
+        String[] parts = forwarded.split(",");
+        for (int i = parts.length - 1; i >= 0; i--) {
+          String candidate = parts[i].trim();
+          if (StringUtils.hasText(candidate)) {
+            return candidate;
+          }
+        }
+      }
     }
     return StringUtils.hasText(request.getRemoteAddr()) ? request.getRemoteAddr() : "unknown";
   }

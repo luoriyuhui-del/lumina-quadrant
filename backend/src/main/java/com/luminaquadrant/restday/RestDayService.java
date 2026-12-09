@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -65,7 +66,23 @@ public class RestDayService {
     entity.setRestDate(date);
     entity.setNote(normalized);
     entity.setCreatedAt(clock.instant());
-    restDayMapper.insert(entity);
+    try {
+      restDayMapper.insert(entity);
+    } catch (DuplicateKeyException ignored) {
+      // 并发双击开启同一日休整：唯一约束 (user_id, rest_date) 兜底后自动转为幂等更新，绝不返回 500
+      RestDayEntity concurrent = findOne(userId, date);
+      if (concurrent != null) {
+        concurrent.setNote(normalized);
+        restDayMapper.update(
+            null,
+            Wrappers.<RestDayEntity>lambdaUpdate()
+                .eq(RestDayEntity::getId, concurrent.getId())
+                .eq(RestDayEntity::getUserId, userId)
+                .set(RestDayEntity::getNote, normalized));
+        return RestDayResponse.from(concurrent);
+      }
+      return RestDayResponse.from(entity);
+    }
     if (syncEventHub != null) {
       syncEventHub.publish(userId, "REST_DAY", "ENABLED", entity.getId(), date.toString());
     }

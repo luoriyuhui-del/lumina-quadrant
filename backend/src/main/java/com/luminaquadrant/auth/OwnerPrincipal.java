@@ -1,5 +1,6 @@
 package com.luminaquadrant.auth;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.security.core.GrantedAuthority;
@@ -13,18 +14,30 @@ public final class OwnerPrincipal implements UserDetails {
   private final String displayName;
   private final String password;
   private final boolean demo;
+  private final Instant demoExpiresAt;
 
   public OwnerPrincipal(Long id, String username, String password) {
-    this(id, username, username, password, false);
+    this(id, username, username, password, false, null);
   }
 
   public OwnerPrincipal(
       Long id, String username, String displayName, String password, boolean demo) {
+    this(id, username, displayName, password, demo, null);
+  }
+
+  public OwnerPrincipal(
+      Long id,
+      String username,
+      String displayName,
+      String password,
+      boolean demo,
+      Instant demoExpiresAt) {
     this.id = id;
     this.username = username;
     this.displayName = StringUtils.hasText(displayName) ? displayName : username;
     this.password = password;
     this.demo = demo;
+    this.demoExpiresAt = demoExpiresAt;
   }
 
   public static OwnerPrincipal from(UserEntity user) {
@@ -33,7 +46,8 @@ public final class OwnerPrincipal implements UserDetails {
         user.getUsername(),
         user.getDisplayName(),
         user.getPasswordHash(),
-        Boolean.TRUE.equals(user.getDemo()));
+        Boolean.TRUE.equals(user.getDemo()),
+        user.getDemoExpiresAt());
   }
 
   public Long getId() {
@@ -46,6 +60,10 @@ public final class OwnerPrincipal implements UserDetails {
 
   public boolean isDemo() {
     return demo;
+  }
+
+  public Instant getDemoExpiresAt() {
+    return demoExpiresAt;
   }
 
   @Override

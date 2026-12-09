@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (Java 21 + Verify + Spotless)
+    name: Backend (Java 21 + Verify + JaCoCo + Spotless)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,12 +26,12 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
-      - name: Run Maven verify & Spotless check
+      - name: Run Maven verify, JaCoCo gate & Spotless check
         working-directory: backend
         run: chmod +x mvnw && ./mvnw -B verify
 
   web-frontend:
-    name: Web Frontend (Lint + Test + Build)
+    name: Web Frontend (Lint + Coverage + Build)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,11 +48,11 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
-      - name: Lint, unit test & production build
+      - name: Lint, unit test with coverage gate & production build
         working-directory: frontend
         run: |
           pnpm lint
-          pnpm test
+          pnpm test:coverage
           pnpm build
 
   miniprogram:
@@ -75,6 +75,8 @@ jobs:
 
       - name: Type-check & build WeChat Mini Program
         working-directory: miniprogram
+        env:
+          VITE_API_BASE_URL: https://api.example.com
         run: |
           pnpm type-check
           pnpm build:mp-weixin
@@ -90,5 +92,5 @@ jobs:
 
       - name: Validate Compose syntax & build production images
         run: |
-          docker compose -f docker-compose.prod.yml config -q
-          docker compose -f docker-compose.prod.yml build
+          docker compose --env-file .env.prod.example -f docker-compose.prod.yml config -q
+          docker compose --env-file .env.prod.example -f docker-compose.prod.yml build

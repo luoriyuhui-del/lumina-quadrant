@@ -52,21 +52,21 @@ flowchart TB
 
 ## 2. Web + 微信小程序双轨鉴权机制
 
-微信小程序宿主环境不具备浏览器原生 Cookie 托管能力，而 Web 端需要防御 XSS 的 `HttpOnly + SameSite=Strict` 会话保护。因此系统在 Spring Security 过滤链中实现了**零破坏双轨鉴权**：
+微信小程序宿主环境不具备浏览器原生 Cookie 托管能力，而 Web 端需要防御 XSS 的 `HttpOnly + SameSite=Lax` 无状态 Cookie 保护。因此系统在 Spring Security 过滤链中实现了**零破坏双轨鉴权**（统一复用 `AuthTokenService` 的 HMAC-SHA256 签名令牌 + Redis 吊销态）：
 
 ```mermaid
 sequenceDiagram
     participant Web as Web 桌面端
     participant MP as 微信小程序端
     participant Filter as BearerTokenAuthenticationFilter
-    participant Session as Spring Security Session
     participant AuthSvc as AuthService & AuthTokenService
 
-    Note over Web,AuthSvc: 轨道 A：Web 端（HttpOnly Cookie 会话）
+    Note over Web,AuthSvc: 轨道 A：Web 端（纯 HttpOnly Cookie）
     Web->>AuthSvc: POST /api/auth/login 或 /api/auth/demo
-    AuthSvc-->>Web: Set-Cookie: JSESSIONID (HttpOnly, SameSite=Strict)
-    Web->>Session: 后续请求自动携带 Cookie
-    Session-->>Web: 注入认证 Principal，正常访问业务 API
+    AuthSvc-->>Web: Set-Cookie: lumina_access_token (HttpOnly, SameSite=Lax, Secure 按协议推导)
+    Web->>Filter: 后续请求自动携带 Cookie
+    Filter->>AuthSvc: 校验签名、Redis 有效期、Demo 过期时间与账号有效性
+    Filter-->>Web: 写入当前请求 SecurityContext，放行至业务 API
 
     Note over MP,AuthSvc: 轨道 B：微信小程序端（无状态 Bearer Token）
     MP->>AuthSvc: POST /api/auth/login 或 /api/auth/demo
@@ -77,8 +77,8 @@ sequenceDiagram
     Filter-->>MP: 写入当前请求 SecurityContext，放行至业务 Controller
 ```
 
-- **互不干扰**：若请求未携带 `Bearer` 请求头，过滤器直接放行交由原有服务端 Session 处理，Web 端零改造、零安全降级。
-- **越权防护**：所有业务查询与变更均以 `user_id` 强隔离，访问非本人资源统一返回 `404`（不泄露目标 ID 是否存在）。
+- **同源与越权防护**：写请求叠加 `SameOriginWriteFilter` 同源校验，所有业务查询与变更均以 `user_id` 强隔离，访问非本人资源统一返回 `404`（不泄露目标 ID 是否存在）。
+- **Demo 会话边界**：Demo 账号令牌与 Cookie TTL 严格受限在 `min(24h, 剩余生存时间)` 内，过期后立即吊销并拒绝访问。
 
 ---
 
@@ -143,7 +143,7 @@ stateDiagram-v2
 
 ## 5. 数据模型与时区契约
 
-数据库由 Flyway 严格按版本演进（`backend/src/main/resources/db/migration/V1`–`V7`）：
+数据库由 Flyway 严格按版本演进（`backend/src/main/resources/db/migration/V1`–`V9`）：
 
 | 迁移版本 | 核心表与能力 |
 |---|---|
@@ -151,6 +151,8 @@ stateDiagram-v2
 | `V5` | 多用户扩展（`display_name`、`is_demo`、`expires_at` 隔离演示空间与过期清理索引） |
 | `V6` | `focus_sessions`（专注会话落库）与 `tasks.postpone_count` 顺延计数 |
 | `V7` | `weekly_reviews`（周复盘）与 `ai_invocations`（AI 调用审计与限流支撑） |
+| `V8` | `rest_days`（今日休整日记录与用户日期唯一约束） |
+| `V9` | 清理 `rest_days` 上与唯一索引重复的普通索引 `idx_rest_days_user_date` |
 
 **时区三层一致契约**：
 1. **业务日界**：全部「今日 / 逾期 / 本周 / 趋势」计算统一锁定 `Asia/Shanghai`；

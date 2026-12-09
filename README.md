@@ -103,10 +103,15 @@ corepack pnpm install
 corepack pnpm dev:h5
 
 # 编译微信小程序原生工程产物（输出至 miniprogram/dist/build/mp-weixin）
-corepack pnpm build:mp-weixin
+# 生产构建前必须设置 HTTPS 后端域名（或复制 miniprogram/.env.production.example 为 .env.production）
+VITE_API_BASE_URL=https://your-domain.example.com corepack pnpm build:mp-weixin
 ```
 
-> **导入微信开发者工具**：打开微信开发者工具 → 导入项目 → 选择 `miniprogram/dist/build/mp-weixin`（使用测试号即可，开发阶段勾选「不校验合法域名」以连接本地 `http://localhost:8082`）。
+> [!IMPORTANT]
+> **微信小程序正式发布前必做清单**（开源仓库默认保留占位配置，防止泄漏个人 AppID 与生产域名）：
+> 1. 将 `miniprogram/src/manifest.json` 中的 `"appid": "touristappid"` 替换为你的真实微信小程序 AppID；
+> 2. 复制 `miniprogram/.env.production.example` 为 `miniprogram/.env.production`，填入真实 **HTTPS** 后端域名（`VITE_API_BASE_URL`）；未配置时生产构建会主动中止，防止误打入 `127.0.0.1`；
+> 3. 在微信公众平台配置 `request` 与 `uploadFile` 合法域名（`manifest.json` 已默认启用域名校验；仅本地导入微信开发者工具联调 `http://localhost:8082` 时可在工具详情页临时勾选「不校验合法域名」）。
 
 ---
 

@@ -194,7 +194,7 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
-import { isMpNetworkError } from '@/api/http'
+import { generateMpIdempotencyKey, isMpNetworkError } from '@/api/http'
 import { luminaApi } from '@/api/lumina'
 import type { CreateTaskPayload, ParsedTaskDraft, Quadrant } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
@@ -627,14 +627,40 @@ async function startHoldVoice(startY: number) {
   }
 
   const recorder = uni.getRecorderManager()
-  let mpCancelled = false
+  ensureMpRecorderListeners(recorder)
+  mpCancelledFlag = false
+  mpRecordingActive = true
   hapticLight()
   voiceState.value = 'listening'
   mpVoiceLevel.value = 0
   startVoiceTimer()
 
+  activeStopper = (cancelled: boolean) => {
+    mpCancelledFlag = cancelled
+    try {
+      recorder.stop()
+    } catch {
+      mpRecordingActive = false
+      collapseWave200ms('', cancelled)
+    }
+  }
+  recorder.start({ format: 'mp3', duration: 45000, frameSize: 4 })
+  // #endif
+}
+
+let mpRecorderBound = false
+let mpCancelledFlag = false
+let mpRecordingActive = false
+
+function ensureMpRecorderListeners(
+  recorder: ReturnType<typeof uni.getRecorderManager>,
+) {
+  if (mpRecorderBound) return
+  mpRecorderBound = true
+
   if (typeof recorder.onFrameRecorded === 'function') {
     recorder.onFrameRecorded((frame) => {
+      if (!mpRecordingActive) return
       const buf = frame?.frameBuffer
       if (!buf || buf.byteLength < 4) return
       const pcm = new Int16Array(buf)
@@ -652,8 +678,10 @@ async function startHoldVoice(startY: number) {
   }
 
   recorder.onStop((res) => {
+    if (!mpRecordingActive) return
+    mpRecordingActive = false
     activeStopper = null
-    if (mpCancelled) {
+    if (mpCancelledFlag) {
       collapseWave200ms('', true)
       return
     }
@@ -677,7 +705,10 @@ async function startHoldVoice(startY: number) {
       }
     })
   })
+
   recorder.onError(() => {
+    if (!mpRecordingActive) return
+    mpRecordingActive = false
     isPressing = false
     clearVoiceTimer()
     activeStopper = null
@@ -686,16 +717,6 @@ async function startHoldVoice(startY: number) {
     voiceHint.value = true
     uni.showToast({ title: '录音未启动，请检查麦克风权限', icon: 'none' })
   })
-  activeStopper = (cancelled: boolean) => {
-    mpCancelled = cancelled
-    try {
-      recorder.stop()
-    } catch {
-      collapseWave200ms('', cancelled)
-    }
-  }
-  recorder.start({ format: 'mp3', duration: 45000, frameSize: 4 })
-  // #endif
 }
 
 interface EditableDraft extends ParsedTaskDraft {
@@ -736,6 +757,7 @@ async function submitQuick() {
     return
   }
   busy.value = true
+  const idempotencyKey = generateMpIdempotencyKey()
   const payload: CreateTaskPayload = {
     title,
     notes: null,
@@ -746,7 +768,7 @@ async function submitQuick() {
   const queueOffline = () => {
     const uid = auth.user?.id
     if (!uid) return false
-    enqueueMpOfflineTask(uid, payload)
+    enqueueMpOfflineTask(uid, payload, idempotencyKey)
     quickTitle.value = ''
     quickStep.value = ''
     uni.showToast({ title: '已暂存离线队列，联网自动入格', icon: 'none' })
@@ -762,7 +784,7 @@ async function submitQuick() {
   /* #endif */
 
   try {
-    await luminaApi.createTask(payload)
+    await luminaApi.createTask(payload, { idempotencyKey })
     quickTitle.value = ''
     quickStep.value = ''
     uni.showToast({ title: `已放入 ${selectedQuadrant.value}`, icon: 'none' })

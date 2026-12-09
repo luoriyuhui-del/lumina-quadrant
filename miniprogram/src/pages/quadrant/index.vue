@@ -60,7 +60,19 @@
         <text class="section-count">{{ filteredTasks.length }} 项 · 左滑操作</text>
       </view>
 
-      <view v-if="filteredTasks.length === 0" class="bento-card empty-box">
+      <view v-if="taskStore.error" class="bento-card state-box state-box--error">
+        <text class="state-box__msg">{{ taskStore.error }}</text>
+        <text class="state-box__retry tap-scale" @tap="load">重新加载</text>
+      </view>
+
+      <view v-if="taskStore.loading && !taskStore.loaded" class="bento-card state-box">
+        <text class="state-box__msg">正在读取四象限任务…</text>
+      </view>
+
+      <view
+        v-else-if="filteredTasks.length === 0 && !taskStore.error"
+        class="bento-card empty-box"
+      >
         <text>当前象限很清爽，点击底部「+」可速记或语音拆解新任务。</text>
       </view>
 
@@ -121,7 +133,9 @@ async function load() {
 }
 
 onShow(() => {
-  void load()
+  void load().catch(() => {
+    // 错误已写入 taskStore.error
+  })
   if (!unsubSync) {
     unsubSync = subscribeMpSyncRefresh(() => {
       void load()

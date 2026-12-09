@@ -118,7 +118,19 @@
           </text>
         </view>
 
-        <!-- AI 晨间减法简报（纸页眉批风格） -->
+        <!-- 数据加载失败提示（支持无数据整块报错与有数据顶部重试条） -->
+        <view v-if="taskStore.error" class="bento-card state-box state-box--error">
+          <text class="state-box__msg">{{ taskStore.error }}</text>
+          <text class="state-box__retry tap-scale" @tap="load">重新加载</text>
+        </view>
+
+        <!-- 首次加载态 -->
+        <view v-if="taskStore.loading && !taskStore.loaded" class="bento-card state-box">
+          <text class="state-box__msg">正在读取今日任务…</text>
+        </view>
+
+        <template v-else-if="taskStore.loaded || !taskStore.error">
+          <!-- AI 晨间减法简报（纸页眉批风格） -->
         <MorningBriefingCard
           :date="todayKey"
           :briefing="morningBriefing"
@@ -266,6 +278,7 @@
             @move="ui.openQuadrantPicker"
           />
         </view>
+        </template>
       </view>
     </SecondFloorContainer>
 
@@ -332,7 +345,8 @@ async function flushOfflineNow() {
   try {
     const res = await flushMpOfflineOutbox(
       uid,
-      (payload) => luminaApi.createTask(payload),
+      (payload, idempotencyKey) =>
+        luminaApi.createTask(payload, { idempotencyKey }),
       isMpNetworkError,
       (reason) => reason instanceof ApiError && reason.status === 401,
     )
@@ -364,7 +378,8 @@ async function load() {
   if (auth.user?.id) {
     startMpRealtimeSync(auth.user.id)
   }
-  await taskStore.refreshAll()
+  const refreshed = await taskStore.refreshAll()
+  if (!refreshed) return
   luminaApi
     .trends(7)
     .then((res) => {
@@ -414,11 +429,15 @@ async function toggleRestDay() {
 }
 
 onShow(() => {
-  void load().then(() => {
-    if (offlineCount.value > 0) {
-      void flushOfflineNow()
-    }
-  })
+  void load()
+    .catch(() => {
+      // 错误已在 taskStore.error 展示，绝不阻断离线队列同步
+    })
+    .finally(() => {
+      if (offlineCount.value > 0) {
+        void flushOfflineNow()
+      }
+    })
   if (!unsubSync) {
     unsubSync = subscribeMpSyncRefresh(() => {
       void load()

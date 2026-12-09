@@ -553,9 +553,14 @@ function copyObsidianMd() {
 
 function downloadObsidianMd() {
   const payload = buildCurrentMd()
-  if (!payload) return
+  if (!payload) {
+    uni.showToast({ title: '暂无可导出的复盘内容', icon: 'none' })
+    return
+  }
   if (downloadMdInH5(payload.filename, payload.content)) {
-    uni.showToast({ title: '已开始下载 .md 文件', icon: 'none' })
+    uni.showToast({ title: '下载成功，已导出 .md 文件', icon: 'success' })
+  } else {
+    uni.showToast({ title: '下载失败，请改用复制 Markdown', icon: 'none' })
   }
 }
 
@@ -647,8 +652,16 @@ async function adoptSuggested(task: SuggestedActionTask) {
   }
 }
 
+let pendingResave = false
+let pendingResaveManual = false
+
 async function persistReview(isAuto: boolean) {
-  if (saving.value || autoSaving.value) return
+  if (saving.value || autoSaving.value) {
+    // 在途保存期间收到新的保存/onHide flush 请求，不静默丢弃，等本次结束后补发一次
+    pendingResave = true
+    if (!isAuto) pendingResaveManual = true
+    return
+  }
   if (isAuto && !isDirty.value) {
     autoSaveState.value = 'idle'
     return
@@ -712,6 +725,14 @@ async function persistReview(isAuto: boolean) {
   } finally {
     if (isAuto) autoSaving.value = false
     else saving.value = false
+    if (pendingResave) {
+      const shouldBeManual = pendingResaveManual
+      pendingResave = false
+      pendingResaveManual = false
+      if (isDirty.value || shouldBeManual) {
+        void persistReview(!shouldBeManual)
+      }
+    }
   }
 }
 

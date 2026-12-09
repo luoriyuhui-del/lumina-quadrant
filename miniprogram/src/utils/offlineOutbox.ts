@@ -1,7 +1,9 @@
+import { generateMpIdempotencyKey } from '@/api/http'
 import type { CreateTaskPayload } from '@/api/types'
 
 export interface MpOfflineTaskEntry {
   localId: string
+  idempotencyKey: string
   userId: number
   payload: CreateTaskPayload
   createdAt: number
@@ -64,9 +66,11 @@ export function listMpOfflineTasks(userId: number | null | undefined): MpOffline
 export function enqueueMpOfflineTask(
   userId: number,
   payload: CreateTaskPayload,
+  idempotencyKey = generateMpIdempotencyKey(),
 ): MpOfflineTaskEntry {
   const entry: MpOfflineTaskEntry = {
     localId: `mp-off-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    idempotencyKey,
     userId,
     payload,
     createdAt: Date.now(),
@@ -93,7 +97,7 @@ export function subscribeMpOutbox(listener: () => void): () => void {
 
 export async function flushMpOfflineOutbox(
   userId: number,
-  sender: (payload: CreateTaskPayload) => Promise<unknown>,
+  sender: (payload: CreateTaskPayload, idempotencyKey: string) => Promise<unknown>,
   isNetworkError: (reason: unknown) => boolean,
   isAuthError: (reason: unknown) => boolean,
 ): Promise<{ synced: number; remaining: number }> {
@@ -111,7 +115,7 @@ export async function flushMpOfflineOutbox(
     for (const item of initial) {
       if (!readEntries(userId).some((c) => c.localId === item.localId)) continue
       try {
-        await sender(item.payload)
+        await sender(item.payload, item.idempotencyKey || item.localId)
         synced += 1
         writeEntries(
           userId,

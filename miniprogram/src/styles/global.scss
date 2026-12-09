@@ -305,3 +305,39 @@ button::after {
 .theme-calm .tap-scale:active {
   transform: none;
 }
+
+/* ---------- 通用加载 / 失败三态卡片 ---------- */
+.state-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+
+.state-box--error {
+  border-color: var(--danger-border, rgba(196, 81, 61, 0.35));
+}
+
+.state-box__msg {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  flex: 1;
+}
+
+.state-box--error .state-box__msg {
+  color: var(--danger, #c4513d);
+}
+
+.state-box__retry {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--brand);
+}

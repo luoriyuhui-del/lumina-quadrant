@@ -18,7 +18,8 @@ onLaunch(() => {
       if (res.isConnected && auth.user?.id) {
         void flushMpOfflineOutbox(
           auth.user.id,
-          (payload) => luminaApi.createTask(payload),
+          (payload, idempotencyKey) =>
+            luminaApi.createTask(payload, { idempotencyKey }),
           isMpNetworkError,
           (reason) => reason instanceof ApiError && reason.status === 401,
         ).then((result) => {

@@ -16,6 +16,7 @@ target/
 .env.*
 !.env.example
 !.env.prod.example
+!.env.production.example
 application-local.yml
 application-local.yaml
 application-local.properties

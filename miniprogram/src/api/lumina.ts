@@ -41,10 +41,26 @@ export const luminaApi = {
       .join('&')
     return request<Task[]>(`/api/tasks${query ? `?${query}` : ''}`)
   },
-  createTask: (payload: CreateTaskPayload) =>
-    request<Task>('/api/tasks', { method: 'POST', data: payload as unknown as Record<string, unknown> }),
-  batchCreateTasks: (items: CreateTaskPayload[]) =>
-    request<Task[]>('/api/tasks/batch', { method: 'POST', data: { items } }),
+  createTask: (
+    payload: CreateTaskPayload,
+    options?: { idempotencyKey?: string },
+  ) =>
+    request<Task>('/api/tasks', {
+      method: 'POST',
+      data: payload as unknown as Record<string, unknown>,
+      idempotent: true,
+      idempotencyKey: options?.idempotencyKey,
+    }),
+  batchCreateTasks: (
+    items: CreateTaskPayload[],
+    options?: { idempotencyKey?: string },
+  ) =>
+    request<Task[]>('/api/tasks/batch', {
+      method: 'POST',
+      data: { items },
+      idempotent: true,
+      idempotencyKey: options?.idempotencyKey,
+    }),
   // 微信小程序原生 wx.request 不保证支持 PATCH，统一走后端兼容的 PUT 接口
   updateTask: (id: number, patch: Record<string, unknown>) =>
     request<Task>(`/api/tasks/${id}`, { method: 'PUT', data: patch }),
@@ -55,13 +71,22 @@ export const luminaApi = {
   deleteTask: (id: number) =>
     request<void>(`/api/tasks/${id}`, { method: 'DELETE' }),
 
-  recordFocusSession: (payload: {
-    taskId: number | null
-    mode: 'warmup' | 'focus' | 'long'
-    plannedSeconds: number
-    actualSeconds: number
-    completed: boolean
-  }) => request<unknown>('/api/focus-sessions', { method: 'POST', data: payload }),
+  recordFocusSession: (
+    payload: {
+      taskId: number | null
+      mode: 'warmup' | 'focus' | 'long'
+      plannedSeconds: number
+      actualSeconds: number
+      completed: boolean
+    },
+    options?: { idempotencyKey?: string },
+  ) =>
+    request<unknown>('/api/focus-sessions', {
+      method: 'POST',
+      data: payload,
+      idempotent: true,
+      idempotencyKey: options?.idempotencyKey,
+    }),
 
   dailyReview: (date: string) => request<DailyReview>(`/api/reviews/${date}`),
   saveDailyReview: (

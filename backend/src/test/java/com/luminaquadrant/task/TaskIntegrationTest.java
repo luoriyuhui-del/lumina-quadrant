@@ -34,6 +34,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @SpringBootTest(properties = {"spring.flyway.enabled=false", "management.health.db.enabled=false"})
 @AutoConfigureMockMvc
@@ -42,6 +43,7 @@ class TaskIntegrationTest {
   @Autowired private MockMvc mockMvc;
   @Autowired private PasswordEncoder passwordEncoder;
   @MockitoBean private DataSource dataSource;
+  @MockitoBean private PlatformTransactionManager transactionManager;
   @MockitoBean private OwnerAccountInitializer ownerAccountInitializer;
   @MockitoBean private UserMapper userMapper;
   @MockitoBean private TaskMapper taskMapper;
@@ -224,6 +226,40 @@ class TaskIntegrationTest {
         .andExpect(jsonPath("$.data.due.at").value("12:00"))
         .andExpect(jsonPath("$.data.tags[0]").value("笔记"))
         .andExpect(jsonPath("$.data.order").value(1024));
+  }
+
+  @Test
+  void batchCreatesTasksAndReturnsNonNullIds() throws Exception {
+    Cookie authCookie = loginCookie();
+    when(taskMapper.selectList(any())).thenReturn(List.of());
+    when(taskMapper.insertBatch(any()))
+        .thenAnswer(
+            invocation -> {
+              @SuppressWarnings("unchecked")
+              List<TaskEntity> items = invocation.getArgument(0);
+              long nextId = 200L;
+              for (TaskEntity item : items) {
+                item.setId(nextId++);
+                item.setCreatedAt(Instant.parse("2026-10-27T16:30:00Z"));
+                item.setUpdatedAt(Instant.parse("2026-10-27T16:30:00Z"));
+              }
+              return items.size();
+            });
+
+    mockMvc
+        .perform(
+            post("/api/tasks/batch")
+                .cookie(authCookie)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"items\":["
+                        + "{\"title\":\"Batch item one\",\"important\":true,\"urgent\":true},"
+                        + "{\"title\":\"Batch item two\",\"important\":true,\"urgent\":false}"
+                        + "]}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.code").value(200))
+        .andExpect(jsonPath("$.data[0].id").value(200))
+        .andExpect(jsonPath("$.data[1].id").value(201));
   }
 
   private Cookie loginCookie() throws Exception {

@@ -24,6 +24,16 @@ public class RecurringTaskRollJob {
 
   private static final Logger log = LoggerFactory.getLogger(RecurringTaskRollJob.class);
   private static final Duration LOCK_TTL = Duration.ofMinutes(5);
+  private static final int USER_BATCH_SIZE = 100;
+  private static final DefaultRedisScript<Long> RENEW_LOCK_SCRIPT =
+      new DefaultRedisScript<>(
+          """
+          if redis.call('GET', KEYS[1]) == ARGV[1] then
+            return redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[2]))
+          end
+          return 0
+          """,
+          Long.class);
   private static final DefaultRedisScript<Long> UNLOCK_SCRIPT =
       new DefaultRedisScript<>(
           """
@@ -68,21 +78,41 @@ public class RecurringTaskRollJob {
       return 0;
     }
     try {
-      List<Long> userIds = taskMapper.selectDistinctRecurringUserIds();
-      if (userIds == null || userIds.isEmpty()) {
-        return 0;
-      }
+      long lastUserId = 0L;
+      int totalUsers = 0;
       int totalSpawned = 0;
-      for (Long userId : userIds) {
-        try {
-          totalSpawned += taskService.rollRecurringTasksForUser(userId);
-        } catch (RuntimeException ex) {
-          log.warn("Failed to roll recurring tasks for user {}: {}", userId, ex.getMessage());
+      while (true) {
+        List<Long> userIds =
+            taskMapper.selectDistinctRecurringUserIdsAfter(lastUserId, USER_BATCH_SIZE);
+        if (userIds == null || userIds.isEmpty()) {
+          break;
         }
+        if (totalUsers > 0) {
+          renewLock(lockKey, lockValue);
+        }
+        long batchMaxId = lastUserId;
+        for (Long userId : userIds) {
+          if (userId != null && userId > batchMaxId) {
+            batchMaxId = userId;
+          }
+          try {
+            totalSpawned += taskService.rollRecurringTasksForUser(userId);
+          } catch (RuntimeException ex) {
+            log.warn("Failed to roll recurring tasks for user {}: {}", userId, ex.getMessage());
+          }
+        }
+        totalUsers += userIds.size();
+        if (userIds.size() < USER_BATCH_SIZE || batchMaxId <= lastUserId) {
+          break;
+        }
+        lastUserId = batchMaxId;
+      }
+      if (totalUsers == 0) {
+        return 0;
       }
       if (totalSpawned > 0) {
         log.info(
-            "Rolled {} recurring task instance(s) across {} user(s)", totalSpawned, userIds.size());
+            "Rolled {} recurring task instance(s) across {} user(s)", totalSpawned, totalUsers);
       }
       return totalSpawned;
     } finally {
@@ -101,6 +131,18 @@ public class RecurringTaskRollJob {
       log.warn(
           "Redis lock unavailable for recurring roll job, proceeding locally: {}", ex.getMessage());
       return true;
+    }
+  }
+
+  private void renewLock(String lockKey, String lockValue) {
+    if (!useRedis()) {
+      return;
+    }
+    try {
+      redisTemplate.execute(
+          RENEW_LOCK_SCRIPT, List.of(lockKey), lockValue, String.valueOf(LOCK_TTL.toMillis()));
+    } catch (RuntimeException ex) {
+      log.debug("Failed to renew recurring roll lock {}: {}", lockKey, ex.getMessage());
     }
   }
 

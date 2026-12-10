@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.luminaquadrant.common.api.ApiException;
 import com.luminaquadrant.review.DailyReviewEntity;
 import com.luminaquadrant.review.DailyReviewMapper;
@@ -17,6 +19,8 @@ import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -27,6 +31,12 @@ class TrendsServiceTest {
 
   @Mock private DailyStatisticsService statisticsService;
   @Mock private DailyReviewMapper reviewMapper;
+
+  @BeforeAll
+  static void initializeTableInfo() {
+    TableInfoHelper.initTableInfo(
+        new MapperBuilderAssistant(new MybatisConfiguration(), ""), DailyReviewEntity.class);
+  }
 
   @Test
   void returnsCompleteSevenDaySequenceAndReviewMarkers() {

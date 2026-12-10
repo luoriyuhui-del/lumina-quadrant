@@ -252,6 +252,7 @@ export function LoginPage() {
             key={mode}
             type="submit"
             variant="primary"
+            throttleMs={0}
             status={submitting ? 'loading' : error ? 'error' : 'idle'}
             loadingLabel={mode === 'login' ? '正在登录…' : '正在创建…'}
           >

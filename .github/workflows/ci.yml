@@ -28,7 +28,10 @@ jobs:
 
       - name: Run Maven verify, JaCoCo gate & Spotless check
         working-directory: backend
-        run: chmod +x mvnw && ./mvnw -B verify
+        run: |
+          chmod +x mvnw
+          for i in 1 2 3; do ./mvnw --version && break; sleep 3; done
+          ./mvnw -B verify
 
   web-frontend:
     name: Web Frontend (Lint + Coverage + Build)

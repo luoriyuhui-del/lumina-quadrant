@@ -166,4 +166,41 @@ class TaskReopenAndBatchTest {
     verify(taskMapper, times(1)).insertBatch(any());
     verify(taskMapper, never()).insert(any(TaskEntity.class));
   }
+
+  @Test
+  void batchCreateGuardsAgainstInvalidUserNullItemAndMissingGeneratedId() {
+    assertThatThrownBy(() -> taskService.batchCreate(0L, new BatchCreateTasksRequest(List.of())))
+        .isInstanceOfSatisfying(
+            ApiException.class, error -> assertThat(error.getStatus().value()).isEqualTo(401));
+
+    assertThatThrownBy(
+            () ->
+                taskService.batchCreate(
+                    7L,
+                    new BatchCreateTasksRequest(java.util.Arrays.asList((CreateTaskRequest) null))))
+        .isInstanceOfSatisfying(
+            ApiException.class, error -> assertThat(error.getStatus().value()).isEqualTo(400));
+
+    CreateTaskRequest valid =
+        new CreateTaskRequest(
+            "Valid task",
+            null,
+            null,
+            true,
+            false,
+            LocalDate.of(2026, 12, 2),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+    when(taskMapper.selectList(any())).thenReturn(List.of());
+    when(taskMapper.insertBatch(any())).thenReturn(1);
+    assertThatThrownBy(
+            () -> taskService.batchCreate(7L, new BatchCreateTasksRequest(List.of(valid))))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("generated task id");
+  }
 }

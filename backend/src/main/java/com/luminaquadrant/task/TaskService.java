@@ -3,6 +3,7 @@ package com.luminaquadrant.task;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.luminaquadrant.common.api.ApiException;
+import com.luminaquadrant.common.api.ErrorCode;
 import com.luminaquadrant.config.RedisProperties;
 import com.luminaquadrant.sync.SyncEventHub;
 import java.time.Clock;
@@ -175,20 +176,27 @@ public class TaskService {
 
   @Transactional
   public List<TaskResponse> batchCreate(Long userId, BatchCreateTasksRequest request) {
-    List<CreateTaskRequest> items = request.items();
-    if (items == null || items.isEmpty()) {
+    if (userId == null || userId <= 0) {
+      throw new ApiException(ErrorCode.UNAUTHORIZED, "无效的用户身份");
+    }
+    if (request == null || request.items() == null || request.items().isEmpty()) {
       return List.of();
     }
+    List<CreateTaskRequest> items = request.items();
     // 预查本次批量涉及象限的最大 sort_order（最多 4 次 LIMIT 1 索引点查），消除 O(n²) 全象限扫描
     Map<Quadrant, Long> nextOrderByQuadrant = new java.util.EnumMap<>(Quadrant.class);
     List<TaskEntity> entities = new java.util.ArrayList<>(items.size());
     boolean hasRecurring = false;
-    for (CreateTaskRequest item : items) {
+    for (int i = 0; i < items.size(); i++) {
+      CreateTaskRequest item = items.get(i);
+      if (item == null) {
+        throw new ApiException(ErrorCode.VALIDATION_FAILED, "第 " + (i + 1) + " 条任务参数不能为空");
+      }
       TaskEntity task = new TaskEntity();
       task.setUserId(userId);
       task.setTitle(normalizeTitle(item.title()));
-      task.setImportant(item.important());
-      task.setUrgent(item.urgent());
+      task.setImportant(requiredBoolean(item.important(), "important"));
+      task.setUrgent(requiredBoolean(item.urgent(), "urgent"));
       task.setStatus(TaskStatus.TODO);
       task.setPostponeCount(0);
       detailsService.applyCreate(task, userId, item);
@@ -196,7 +204,8 @@ public class TaskService {
       long currentMax =
           nextOrderByQuadrant.computeIfAbsent(
               q, key -> currentMaxOrder(userId, key.important(), key.urgent()));
-      long assignedOrder = currentMax + ORDER_STEP;
+      long assignedOrder =
+          currentMax > Long.MAX_VALUE - ORDER_STEP ? Long.MAX_VALUE : currentMax + ORDER_STEP;
       nextOrderByQuadrant.put(q, assignedOrder);
       task.setSortOrder(assignedOrder);
       if (!"never".equals(task.getRepeatFreq())) {
@@ -205,6 +214,11 @@ public class TaskService {
       entities.add(task);
     }
     taskMapper.insertBatch(entities);
+    for (TaskEntity entity : entities) {
+      if (entity.getId() == null) {
+        throw new IllegalStateException("Batch insert did not populate generated task id");
+      }
+    }
     if (hasRecurring) {
       invalidateRecurringCache(userId);
     }

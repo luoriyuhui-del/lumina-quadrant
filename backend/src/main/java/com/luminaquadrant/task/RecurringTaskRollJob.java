@@ -87,12 +87,18 @@ public class RecurringTaskRollJob {
         if (userIds == null || userIds.isEmpty()) {
           break;
         }
-        if (totalUsers > 0) {
-          renewLock(lockKey, lockValue);
+        if (totalUsers > 0 && !renewLock(lockKey, lockValue)) {
+          log.warn(
+              "Lost distributed lock {} during recurring roll, aborting remaining batches",
+              lockKey);
+          break;
         }
         long batchMaxId = lastUserId;
         for (Long userId : userIds) {
-          if (userId != null && userId > batchMaxId) {
+          if (userId == null || userId <= 0) {
+            continue;
+          }
+          if (userId > batchMaxId) {
             batchMaxId = userId;
           }
           try {
@@ -134,15 +140,18 @@ public class RecurringTaskRollJob {
     }
   }
 
-  private void renewLock(String lockKey, String lockValue) {
+  private boolean renewLock(String lockKey, String lockValue) {
     if (!useRedis()) {
-      return;
+      return true;
     }
     try {
-      redisTemplate.execute(
-          RENEW_LOCK_SCRIPT, List.of(lockKey), lockValue, String.valueOf(LOCK_TTL.toMillis()));
+      Long renewed =
+          redisTemplate.execute(
+              RENEW_LOCK_SCRIPT, List.of(lockKey), lockValue, String.valueOf(LOCK_TTL.toMillis()));
+      return Long.valueOf(1L).equals(renewed);
     } catch (RuntimeException ex) {
-      log.debug("Failed to renew recurring roll lock {}: {}", lockKey, ex.getMessage());
+      log.warn("Failed to renew recurring roll lock {}, aborting: {}", lockKey, ex.getMessage());
+      return false;
     }
   }
 

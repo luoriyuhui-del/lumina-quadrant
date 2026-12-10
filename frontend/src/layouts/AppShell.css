@@ -7,10 +7,12 @@
   min-height: 100dvh;
 }
 
-/* ---------- 外壳（侧栏 fixed 不参与主区宽度重排，收起/展开时主列表 0px 位移） ---------- */
+/* ---------- 外壳（侧栏 fixed 定位；主区左留白跟随 --sidebar-active-w 同步收窄） ---------- */
 .app-shell {
   --sidebar-w: 208px;
   --sidebar-collapsed-w: 64px;
+  /* 当前生效宽度：主区 left 留白跟随它变化，收起后不会留下 144px 死区 */
+  --sidebar-active-w: var(--sidebar-w);
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -33,6 +35,10 @@
   background: var(--color-paper-2);
   border-right: var(--rule-hair) solid var(--color-rule);
   transition: width var(--dur-short) var(--ease-out);
+}
+
+.app-shell.is-collapsed {
+  --sidebar-active-w: var(--sidebar-collapsed-w);
 }
 
 .app-shell.is-collapsed .sidebar {
@@ -246,7 +252,8 @@
 
 .main {
   flex: 1;
-  margin-left: var(--sidebar-w);
+  margin-left: var(--sidebar-active-w);
+  transition: margin-left var(--dur-short) var(--ease-out);
   position: relative;
   display: flex;
   flex-direction: column;

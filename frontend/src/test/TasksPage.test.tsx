@@ -23,6 +23,7 @@ vi.mock('@/api/client', async () => {
       taskAction: vi.fn(),
       moveTask: vi.fn(),
       createTask: vi.fn(),
+      recordFocusSession: vi.fn().mockResolvedValue(undefined),
     },
   }
 })
@@ -304,8 +305,27 @@ describe('TasksPage core flows', () => {
     expect(await screen.findByText('收衣服')).toBeInTheDocument()
     // 任务看板正常显示且不重复弹出专注层
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(
-      screen.getByRole('button', { name: '停止 收衣服' }),
-    ).toBeInTheDocument()
+    const stopBtn = screen.getByRole('button', { name: '停止 收衣服' })
+    expect(stopBtn).toBeInTheDocument()
+
+    // 在看板直接停止已专注 >= 30s 的最小化专注任务时，自动补发 focus-sessions 记账
+    vi.mocked(api.taskAction).mockResolvedValue({
+      ...runningTask,
+      status: 'TODO',
+      startedAt: null,
+    })
+    const user = userEvent.setup()
+    await user.click(stopBtn)
+
+    await waitFor(() =>
+      expect(api.recordFocusSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          taskId: 41,
+          mode: 'warmup',
+          plannedSeconds: 120,
+          completed: false,
+        }),
+      ),
+    )
   })
 })

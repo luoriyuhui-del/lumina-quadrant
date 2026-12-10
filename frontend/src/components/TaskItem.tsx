@@ -5,7 +5,7 @@ import type { Quadrant, Task, TaskStatus } from '../api/types'
 import { useActionGuard } from '@/hooks/useActionGuard'
 import { formatDate } from '@/lib/dates'
 import { toast } from '@/stores/toast'
-import { clearFocusForTask } from '@/stores/focusSession'
+import { consumeFocusSessionForTask } from '@/stores/focusSession'
 import { Button } from './Button'
 import { StuckPrompt } from './StuckPrompt'
 import { TaskElapsedBadge } from './TaskElapsedBadge'
@@ -68,6 +68,14 @@ export function TaskItem({
       const updated = await api.taskAction(task.id, name)
       onChanged(updated)
       if (name === 'complete') {
+        const settled = consumeFocusSessionForTask(task.id)
+        if (settled) {
+          void api
+            .recordFocusSession({ ...settled, completed: true })
+            .catch(() => {
+              /* 静默上报，不打断主操作 */
+            })
+        }
         toast.success('已完成任务', task.title, {
           action: {
             label: '撤销',
@@ -85,7 +93,14 @@ export function TaskItem({
           toast.info('已开始推进', task.title)
         }
       } else if (name === 'stop') {
-        clearFocusForTask(task.id)
+        const settled = consumeFocusSessionForTask(task.id)
+        if (settled) {
+          void api
+            .recordFocusSession({ ...settled, completed: false })
+            .catch(() => {
+              /* 静默上报，不打断主操作 */
+            })
+        }
         toast.info('已停止任务', `${task.title} · 已退回待开始`, {
           action: {
             label: '撤销',

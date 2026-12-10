@@ -10,7 +10,7 @@ import type {
 } from '../api/types'
 import { useAsyncData } from '@/hooks/useAsyncData'
 import { setAmbientTone } from '@/stores/ambient'
-import { clearFocusForTask } from '@/stores/focusSession'
+import { consumeFocusSessionForTask } from '@/stores/focusSession'
 import { toast } from '@/stores/toast'
 import { todayInShanghai } from '@/lib/dates'
 import { quadrantPriority, quadrantTitles } from '@/lib/quadrants'
@@ -273,7 +273,14 @@ export function TodayPage() {
   async function stopTask(task: Task) {
     try {
       const stopped = await api.taskAction(task.id, 'stop')
-      clearFocusForTask(task.id)
+      const settled = consumeFocusSessionForTask(task.id)
+      if (settled) {
+        void api
+          .recordFocusSession({ ...settled, completed: false })
+          .catch(() => {
+            /* 静默上报，不打断主操作 */
+          })
+      }
       handleTaskMutated(stopped)
       toast.info('已停止任务', `${task.title} · 已退回待开始`)
     } catch {

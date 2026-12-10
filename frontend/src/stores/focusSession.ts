@@ -87,3 +87,67 @@ export function setFocusMinimized(minimized: boolean) {
     savedAt: Date.now(),
   })
 }
+
+const MIN_RECORD_SECONDS = 30
+const LONG_FOCUS_SECONDS = 45 * 60
+const MAX_COUNTUP_RECORD_SECONDS = 4 * 60 * 60
+
+export interface SettledFocusRecord {
+  taskId: number
+  mode: 'warmup' | 'focus' | 'long'
+  plannedSeconds: number
+  actualSeconds: number
+}
+
+/**
+ * 看板/今日页直接停止或完成任务时，消费并结算该任务已启动的专注会话。
+ * 仅当存在同任务且实际专注满 30 秒的会话时返回可上报记录，倒计时模式自动以 plannedSeconds 封顶防忘停表污染。
+ */
+export function consumeFocusSessionForTask(
+  taskId: number,
+): SettledFocusRecord | null {
+  const current = readFocus()
+  if (!current || current.taskId !== taskId) return null
+  saveFocus(null)
+
+  const { clock } = current
+  if (clock.phase === 'idle') return null
+
+  let actualSeconds: number
+  if (clock.mode === 'countup') {
+    const rawElapsed =
+      clock.phase === 'running' && clock.startedAtMs
+        ? Math.max(0, Math.floor((Date.now() - clock.startedAtMs) / 1000))
+        : Math.max(0, clock.remaining)
+    actualSeconds = Math.min(rawElapsed, MAX_COUNTUP_RECORD_SECONDS)
+  } else {
+    const liveRemaining =
+      clock.phase === 'ask'
+        ? 0
+        : clock.phase === 'running' && clock.endAt
+          ? Math.max(0, Math.ceil((clock.endAt - Date.now()) / 1000))
+          : Math.max(0, clock.remaining)
+    actualSeconds = Math.min(
+      clock.total,
+      Math.max(0, clock.total - liveRemaining),
+    )
+  }
+
+  if (actualSeconds < MIN_RECORD_SECONDS) return null
+
+  const mode =
+    clock.kind === 'warmup'
+      ? 'warmup'
+      : clock.total >= LONG_FOCUS_SECONDS
+        ? 'long'
+        : 'focus'
+  const plannedSeconds =
+    clock.mode === 'countup' ? Math.max(actualSeconds, 1) : clock.total
+
+  return {
+    taskId,
+    mode,
+    plannedSeconds,
+    actualSeconds,
+  }
+}

@@ -249,6 +249,7 @@ export function LoginPage() {
 
         <MagneticWrap maxOffset={6} className="magnetic-wrap--block">
           <MorphButton
+            key={mode}
             type="submit"
             variant="primary"
             status={submitting ? 'loading' : error ? 'error' : 'idle'}

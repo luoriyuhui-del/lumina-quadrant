@@ -29,7 +29,7 @@ flowchart TB
     end
 
     subgraph Infra["独立数据与外部能力"]
-        MySQL[("MySQL 8.0\nUTC TIMESTAMP + Asia/Shanghai\nFlyway V1-V7")]
+        MySQL[("MySQL 8.0\nUTC TIMESTAMP + Asia/Shanghai\nFlyway V1-V10")]
         Redis[("Redis 7.2\nBearer Token 7天持久化\nAI ZSET + 原子 Lua 限流")]
         LLM["OpenAI 兼容大模型 API\nDeepSeek / Qwen / OpenAI / Ollama"]
     end
@@ -52,7 +52,7 @@ flowchart TB
 
 ## 2. Web + 微信小程序双轨鉴权机制
 
-微信小程序宿主环境不具备浏览器原生 Cookie 托管能力，而 Web 端需要防御 XSS 的 `HttpOnly + SameSite=Lax` 无状态 Cookie 保护。因此系统在 Spring Security 过滤链中实现了**零破坏双轨鉴权**（统一复用 `AuthTokenService` 的 HMAC-SHA256 签名令牌 + Redis 吊销态）：
+微信小程序宿主环境不具备浏览器原生 Cookie 托管能力，而 Web 端需要防御 XSS 的 `HttpOnly + SameSite=Lax` 无状态 Cookie 保护。因此系统在 Spring Security 过滤链中实现了**零破坏双轨鉴权**（统一复用 `AuthTokenService` 生成的 **32 字节 `SecureRandom` Base64URL 不透明随机令牌** + Redis 存储主身份快照与吊销态，异常时自动降级本地内存）：
 
 ```mermaid
 sequenceDiagram
@@ -65,15 +65,15 @@ sequenceDiagram
     Web->>AuthSvc: POST /api/auth/login 或 /api/auth/demo
     AuthSvc-->>Web: Set-Cookie: lumina_access_token (HttpOnly, SameSite=Lax, Secure 按协议推导)
     Web->>Filter: 后续请求自动携带 Cookie
-    Filter->>AuthSvc: 校验签名、Redis 有效期、Demo 过期时间与账号有效性
+    Filter->>AuthSvc: 反查 Redis（或内存降级）令牌快照，校验 Demo 过期时间与账号有效性
     Filter-->>Web: 写入当前请求 SecurityContext，放行至业务 API
 
-    Note over MP,AuthSvc: 轨道 B：微信小程序端（无状态 Bearer Token）
+    Note over MP,AuthSvc: 轨道 B：微信小程序端（Bearer 不透明随机令牌）
     MP->>AuthSvc: POST /api/auth/login 或 /api/auth/demo
-    AuthSvc-->>MP: JSON 返回用户信息 + token (HMAC-SHA256 签名)
+    AuthSvc-->>MP: JSON 返回用户信息 + token (32 字节 SecureRandom Base64URL)
     MP->>MP: uni.setStorageSync 保存 token
     MP->>Filter: 后续请求携带 Authorization: Bearer <token>
-    Filter->>AuthSvc: 校验签名、有效期与账号有效性
+    Filter->>AuthSvc: 反查 Redis（或内存降级）令牌快照，校验有效期与账号有效性
     Filter-->>MP: 写入当前请求 SecurityContext，放行至业务 Controller
 ```
 
@@ -143,7 +143,7 @@ stateDiagram-v2
 
 ## 5. 数据模型与时区契约
 
-数据库由 Flyway 严格按版本演进（`backend/src/main/resources/db/migration/V1`–`V9`）：
+数据库由 Flyway 严格按版本演进（`backend/src/main/resources/db/migration/V1`–`V10`）：
 
 | 迁移版本 | 核心表与能力 |
 |---|---|
@@ -153,6 +153,7 @@ stateDiagram-v2
 | `V7` | `weekly_reviews`（周复盘）与 `ai_invocations`（AI 调用审计与限流支撑） |
 | `V8` | `rest_days`（今日休整日记录与用户日期唯一约束） |
 | `V9` | 清理 `rest_days` 上与唯一索引重复的普通索引 `idx_rest_days_user_date` |
+| `V10` | 为 `tasks(repeat_freq, status, user_id)` 建立覆盖索引，支撑重复任务游标分批调度 |
 
 **时区三层一致契约**：
 1. **业务日界**：全部「今日 / 逾期 / 本周 / 趋势」计算统一锁定 `Asia/Shanghai`；

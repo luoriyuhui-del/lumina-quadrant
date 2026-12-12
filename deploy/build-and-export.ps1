@@ -60,6 +60,15 @@ try {
     $env:LUMINA_IMAGE_TAG = $Tag
     $env:DOCKER_DEFAULT_PLATFORM = $Platform
 
+    # docker-compose.prod.yml 使用 ${VAR:?required} 强制注入密钥（缺失即启动失败），
+    # 但 Compose 构建时仍会解析全文，缺变量会直接报错。这里仅为「解析/构建」注入占位值，
+    # 占位值不会写进镜像，也不会随 bundle 上传，真实密钥仍由服务器的 .env.prod 提供。
+    foreach ($envName in @("LUMINA_MYSQL_ROOT_PASSWORD", "LUMINA_MYSQL_PASSWORD", "LUMINA_REDIS_PASSWORD", "LUMINA_OWNER_PASSWORD")) {
+        if ([string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($envName))) {
+            [Environment]::SetEnvironmentVariable($envName, "build-only-placeholder")
+        }
+    }
+
     if (-not $SkipBuild) {
         Write-Host "==> [2/4] 正在本地构建 $Platform 生产镜像 ($BackendImage, $FrontendImage)..." -ForegroundColor Cyan
         Invoke-Native -ScriptBlock { docker compose -f docker-compose.prod.yml build } -ErrorMessage "Docker 镜像构建失败。"

@@ -285,13 +285,14 @@ describe('TodayPage core flows', () => {
     ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /先做 2 分钟/ }))
+    expect(api.taskAction).not.toHaveBeenCalled()
+
+    // 在专注页真正启动计时后才将任务切换为 IN_PROGRESS，点击「回到看板」直接跳转到 /tasks
+    const startButtons = screen.getAllByRole('button', { name: /先做 2 分钟/ })
+    await user.click(startButtons[startButtons.length - 1])
     await waitFor(() =>
       expect(api.taskAction).toHaveBeenCalledWith(overdueTask.id, 'start'),
     )
-
-    // 在专注页启动计时，然后点击「回到看板」应直接跳转到 /tasks
-    const startButtons = screen.getAllByRole('button', { name: /先做 2 分钟/ })
-    await user.click(startButtons[startButtons.length - 1])
     await user.click(await screen.findByRole('button', { name: '回到看板' }))
 
     expect(await screen.findByText('四象限任务看板路由')).toBeVisible()

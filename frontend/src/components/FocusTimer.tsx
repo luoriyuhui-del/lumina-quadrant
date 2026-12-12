@@ -146,6 +146,8 @@ export function FocusTimer({
   )
   const [dialMinutes, setDialMinutes] = useState(2)
   const sessionLoggedRef = useRef(false)
+  const startedIdsRef = useRef<Set<number>>(new Set())
+  const pendingStartRef = useRef<Promise<void> | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmKind, setConfirmKind] = useState<
@@ -371,6 +373,7 @@ export function FocusTimer({
 
   function start(seconds: number, kind: Kind) {
     sessionLoggedRef.current = false
+    setError(null)
     setClock({
       endAt: Date.now() + seconds * 1000,
       remaining: seconds,
@@ -380,6 +383,28 @@ export function FocusTimer({
       mode: 'countdown',
       startedAtMs: null,
     })
+    if (task && task.status === 'TODO' && !startedIdsRef.current.has(task.id)) {
+      const startingId = task.id
+      const promise = api
+        .taskAction(startingId, 'start')
+        .then((started) => {
+          startedIdsRef.current.add(startingId)
+          onCompleted(started)
+        })
+        .catch((reason) => {
+          setError(
+            reason instanceof ApiError
+              ? reason.message
+              : '未能同步任务进行中状态，请稍后重试。',
+          )
+        })
+        .finally(() => {
+          if (pendingStartRef.current === promise) {
+            pendingStartRef.current = null
+          }
+        })
+      pendingStartRef.current = promise
+    }
   }
 
   function pause() {
@@ -449,11 +474,15 @@ export function FocusTimer({
     setBusy(true)
     setError(null)
     try {
+      if (pendingStartRef.current) {
+        await pendingStartRef.current
+      }
       const elapsed = getLiveElapsedSeconds(clock)
       if (clock.phase !== 'idle' && elapsed >= 30) {
         persistSession(elapsed, true)
       }
       const updated = await api.taskAction(task.id, 'complete')
+      startedIdsRef.current.delete(task.id)
       setConfirmKind(null)
       setDoneIds((current) => [...current, task.id])
       setSkipped([])
@@ -473,7 +502,8 @@ export function FocusTimer({
     if (
       clock.phase === 'running' ||
       clock.phase === 'paused' ||
-      task.status === 'IN_PROGRESS'
+      task.status === 'IN_PROGRESS' ||
+      startedIdsRef.current.has(task.id)
     ) {
       setConfirmKind('skip')
       return
@@ -487,12 +517,16 @@ export function FocusTimer({
     setBusy(true)
     setError(null)
     try {
+      if (pendingStartRef.current) {
+        await pendingStartRef.current
+      }
       const elapsed = getLiveElapsedSeconds(clock)
       if (clock.phase !== 'idle' && elapsed >= 30) {
         persistSession(elapsed, false)
       }
-      if (task.status === 'IN_PROGRESS') {
+      if (task.status === 'IN_PROGRESS' || startedIdsRef.current.has(task.id)) {
         const stopped = await api.taskAction(task.id, 'stop')
+        startedIdsRef.current.delete(task.id)
         onCompleted(stopped)
         toast.info('已停止当前任务', `「${task.title}」已暂停计时并退回待开始`)
       }
@@ -513,12 +547,19 @@ export function FocusTimer({
     setBusy(true)
     setError(null)
     try {
+      if (pendingStartRef.current) {
+        await pendingStartRef.current
+      }
       const elapsed = getLiveElapsedSeconds(clock)
       if (elapsed >= 30) {
         persistSession(elapsed, false)
       }
-      if (task && task.status === 'IN_PROGRESS') {
+      if (
+        task &&
+        (task.status === 'IN_PROGRESS' || startedIdsRef.current.has(task.id))
+      ) {
         const stopped = await api.taskAction(task.id, 'stop')
+        startedIdsRef.current.delete(task.id)
         onCompleted(stopped)
       }
       closeImmediately()

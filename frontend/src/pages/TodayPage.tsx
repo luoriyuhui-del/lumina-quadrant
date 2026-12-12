@@ -255,18 +255,7 @@ export function TodayPage() {
     })
   }
 
-  async function startAndFocus(task: Task) {
-    if (task.status === 'TODO') {
-      try {
-        const started = await api.taskAction(task.id, 'start')
-        handleTaskMutated(started)
-        setFocusTask(started)
-        return
-      } catch {
-        toast.error('无法开始任务', '请稍后重试')
-        return
-      }
-    }
+  function startAndFocus(task: Task) {
     setFocusTask(task)
   }
 

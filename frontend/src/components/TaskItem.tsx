@@ -242,9 +242,12 @@ export function TaskItem({
               <Button
                 className="has-tooltip"
                 loading={busy === 'start'}
-                onClick={() => action('start')}
+                throttleMs={onStartFocus ? 0 : undefined}
+                onClick={() =>
+                  onStartFocus ? onStartFocus(task) : void action('start')
+                }
                 data-tooltip={
-                  onStartFocus ? '开始任务并进入专注计时' : '开始任务并启动计时'
+                  onStartFocus ? '进入专注计时' : '开始任务并启动计时'
                 }
               >
                 <Play size={12} weight="fill" aria-hidden="true" />

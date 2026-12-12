@@ -111,10 +111,17 @@ describe('Phase A regressions', () => {
   it('requires confirmation before completing or stopping an active FocusTimer', async () => {
     const user = userEvent.setup()
     const task = sampleTask()
-    vi.mocked(api.taskAction).mockResolvedValue({
-      ...task,
-      status: 'COMPLETED',
-    })
+    vi.mocked(api.taskAction)
+      .mockResolvedValueOnce({
+        ...task,
+        status: 'IN_PROGRESS',
+        startedAt: new Date().toISOString(),
+      })
+      .mockResolvedValueOnce({
+        ...task,
+        status: 'TODO',
+        startedAt: null,
+      })
     const onClose = vi.fn()
     const onCompleted = vi.fn()
 
@@ -129,6 +136,9 @@ describe('Phase A regressions', () => {
     )
 
     await user.click(screen.getByRole('button', { name: /先做 2 分钟/ }))
+    await waitFor(() =>
+      expect(api.taskAction).toHaveBeenCalledWith(task.id, 'start'),
+    )
 
     // 点击「暂停」应立即暂停（无需长按），点击「继续」恢复运行
     await user.click(screen.getByRole('button', { name: '暂停' }))
@@ -136,13 +146,13 @@ describe('Phase A regressions', () => {
     await user.click(screen.getByRole('button', { name: '继续' }))
     expect(screen.getByRole('button', { name: '暂停' })).toBeVisible()
 
-    // 点击「完成这件」应先弹二次确认，而不是直接调用接口
+    // 点击「完成这件」应先弹二次确认，而不是直接调用 complete 接口
     await user.click(screen.getByRole('button', { name: '完成这件' }))
     expect(screen.getByText('确认完成这项任务？')).toBeVisible()
-    expect(api.taskAction).not.toHaveBeenCalled()
+    expect(api.taskAction).not.toHaveBeenCalledWith(task.id, 'complete')
 
     await user.click(screen.getByRole('button', { name: '再看看' }))
-    expect(api.taskAction).not.toHaveBeenCalled()
+    expect(api.taskAction).not.toHaveBeenCalledWith(task.id, 'complete')
 
     // 点击「退出」应先弹二次确认，取消则保留专注
     await user.click(screen.getByRole('button', { name: '退出' }))
@@ -150,6 +160,9 @@ describe('Phase A regressions', () => {
     expect(onClose).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: '停止并退出' }))
+    await waitFor(() =>
+      expect(api.taskAction).toHaveBeenCalledWith(task.id, 'stop'),
+    )
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 

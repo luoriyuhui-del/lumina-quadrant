@@ -212,7 +212,7 @@ describe('TasksPage core flows', () => {
     )
   })
 
-  it('merges Start into Focus entry and stops an IN_PROGRESS task back to TODO without confirmation', async () => {
+  it('defers marking IN_PROGRESS until FocusTimer actually starts and leaves TODO clean if exited idle', async () => {
     const user = userEvent.setup()
     const todoTask = sampleTask({ id: 21, title: '编写压力测试脚本', status: 'TODO' })
     const startedTask = {
@@ -233,13 +233,24 @@ describe('TasksPage core flows', () => {
     // Redundant top-right focus button is removed
     expect(screen.queryByRole('button', { name: '专注 编写压力测试脚本' })).toBeNull()
 
-    // Clicking Start marks IN_PROGRESS and opens FocusTimer directly
+    // Clicking Start opens FocusTimer without starting backend elapsed clock yet
     await user.click(screen.getByRole('button', { name: '开始' }))
-    expect(api.taskAction).toHaveBeenCalledWith(21, 'start')
+    expect(api.taskAction).not.toHaveBeenCalled()
     expect(await screen.findByRole('button', { name: /先做 2 分钟/ })).toBeInTheDocument()
 
-    // Close idle FocusTimer and stop the IN_PROGRESS task directly back to TODO
+    // Exiting FocusTimer while idle keeps the task in TODO with no running elapsed badge
     await user.click(screen.getByRole('button', { name: '退出专注' }))
+    expect(api.taskAction).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: '停止 编写压力测试脚本' })).toBeNull()
+    expect(screen.getByRole('button', { name: '开始' })).toBeInTheDocument()
+
+    // Re-enter FocusTimer and actually start countdown -> transitions to IN_PROGRESS
+    await user.click(screen.getByRole('button', { name: '开始' }))
+    await user.click(await screen.findByRole('button', { name: /先做 2 分钟/ }))
+    await waitFor(() => expect(api.taskAction).toHaveBeenCalledWith(21, 'start'))
+
+    // Return to board -> shows live elapsed badge + stop button; clicking stop reverts to TODO
+    await user.click(await screen.findByRole('button', { name: '回到看板' }))
     const stopBtn = await screen.findByRole('button', { name: '停止 编写压力测试脚本' })
     await user.click(stopBtn)
 

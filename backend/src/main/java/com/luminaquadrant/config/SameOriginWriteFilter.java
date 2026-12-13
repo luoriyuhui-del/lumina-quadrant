@@ -44,6 +44,12 @@ public class SameOriginWriteFilter extends OncePerRequestFilter {
       return;
     }
 
+    String rawOrigin = request.getHeader(HttpHeaders.ORIGIN);
+    if (StringUtils.hasText(rawOrigin) && "null".equalsIgnoreCase(rawOrigin.trim())) {
+      errorWriter.write(response, ErrorCode.CSRF_ORIGIN_MISMATCH);
+      return;
+    }
+
     String sourceOrigin = extractSourceOrigin(request);
     if (sourceOrigin != null && !isAllowedOrigin(sourceOrigin, request)) {
       errorWriter.write(response, ErrorCode.CSRF_ORIGIN_MISMATCH);
@@ -104,13 +110,15 @@ public class SameOriginWriteFilter extends OncePerRequestFilter {
     }
   }
 
-  private static String buildRequestOrigin(HttpServletRequest request) {
-    String proto = request.getHeader("X-Forwarded-Proto");
-    String scheme = StringUtils.hasText(proto) ? proto.split(",")[0].trim() : request.getScheme();
-    String forwardedHost = request.getHeader("X-Forwarded-Host");
-    if (StringUtils.hasText(forwardedHost)) {
-      return normalizeOrigin(scheme + "://" + forwardedHost.split(",")[0].trim());
+  private String buildRequestOrigin(HttpServletRequest request) {
+    String scheme = request.getScheme();
+    if (securityProperties.isTrustProxyHeaders()) {
+      String proto = request.getHeader("X-Forwarded-Proto");
+      if (StringUtils.hasText(proto)) {
+        scheme = proto.split(",")[0].trim();
+      }
     }
+    // 绝不盲信客户端可自由伪造的 X-Forwarded-Host（Nginx 仅强制覆写 Host）
     String hostHeader = request.getHeader(HttpHeaders.HOST);
     if (StringUtils.hasText(hostHeader)) {
       return normalizeOrigin(scheme + "://" + hostHeader.trim());

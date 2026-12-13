@@ -189,14 +189,18 @@ chmod +x server-up.sh
    - 目标 URL：`http://127.0.0.1:18088`
    - 发送域名：`$host`
    - 点击确定保存；
-5. **【最关键一步：保障 AI 复盘 SSE 流式逐字输出不卡顿】**
-   在刚建好的反向代理右侧点击 **「配置文件」**，在 `location ^~ /` 块内补上这 4 行后点击保存：
+5. **【最关键一步：保障 AI 复盘 SSE 流式逐字输出不卡顿 + 双层反代真实 IP / HTTPS 协议透传】**
+   在刚建好的反向代理右侧点击 **「配置文件」**，在 `location ^~ /` 块内补上以下配置后点击保存：
    ```nginx
    proxy_http_version 1.1;
    proxy_buffering off;
    proxy_cache off;
    proxy_read_timeout 300s;
+   proxy_set_header X-Real-IP $remote_addr;
+   proxy_set_header X-Forwarded-For $remote_addr;
+   proxy_set_header X-Forwarded-Proto $scheme;
    ```
+   > **双层反代防 IP 塌缩提醒**：切入「宝塔 Nginx → `127.0.0.1:18088` → 容器 Nginx」拓扑后，需确保 `18088` 仅绑定 `127.0.0.1`，并在容器 `frontend/nginx.conf` 中补充 `set_real_ip_from 172.16.0.0/12; set_real_ip_from 127.0.0.1; real_ip_header X-Real-IP; real_ip_recursive on;` 同时保留上游 `X-Forwarded-Proto`，防止所有公网用户被塌缩成 Docker 网关 IP 共用限流桶或 Cookie 漏标 `Secure`。
 
 ### 3. 微信小程序真机接入
 1. 登录微信公众平台 → 开发管理 → 开发设置 → 服务器域名 → 将 `https://你的正式域名` 添加到 **`request 合法域名`**；

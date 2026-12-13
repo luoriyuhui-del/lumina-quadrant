@@ -194,7 +194,27 @@ public class AuthTokenService {
     }
     if (useRedis()) {
       try {
-        redisTemplate.delete(tokenKey(normalized));
+        String key = tokenKey(normalized);
+        Long userId = removed != null ? removed.snapshot().userId() : null;
+        if (userId == null) {
+          var valueOps = redisTemplate.opsForValue();
+          if (valueOps != null) {
+            String raw = valueOps.get(key);
+            if (StringUtils.hasText(raw)) {
+              TokenSnapshot parsed = deserialize(raw.trim());
+              if (parsed != null) {
+                userId = parsed.userId();
+              }
+            }
+          }
+        }
+        redisTemplate.delete(key);
+        if (userId != null) {
+          var setOps = redisTemplate.opsForSet();
+          if (setOps != null) {
+            setOps.remove(userTokensKey(userId), normalized);
+          }
+        }
       } catch (RuntimeException ex) {
         log.warn("Redis unavailable while revoking Bearer token: {}", ex.getMessage());
       }

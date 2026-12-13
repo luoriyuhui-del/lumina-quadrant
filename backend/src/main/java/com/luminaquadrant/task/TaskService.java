@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -164,6 +165,9 @@ public class TaskService {
     task.setUrgent(request.urgent());
     task.setStatus(TaskStatus.TODO);
     task.setPostponeCount(0);
+    Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    task.setCreatedAt(now);
+    task.setUpdatedAt(now);
     detailsService.applyCreate(task, userId, request);
     task.setSortOrder(nextOrder(userId, task.getImportant(), task.getUrgent()));
     taskMapper.insert(task);
@@ -186,6 +190,7 @@ public class TaskService {
     // 预查本次批量涉及象限的最大 sort_order（最多 4 次 LIMIT 1 索引点查），消除 O(n²) 全象限扫描
     Map<Quadrant, Long> nextOrderByQuadrant = new java.util.EnumMap<>(Quadrant.class);
     List<TaskEntity> entities = new java.util.ArrayList<>(items.size());
+    Instant batchNow = clock.instant().truncatedTo(ChronoUnit.MICROS);
     boolean hasRecurring = false;
     for (int i = 0; i < items.size(); i++) {
       CreateTaskRequest item = items.get(i);
@@ -199,6 +204,8 @@ public class TaskService {
       task.setUrgent(requiredBoolean(item.urgent(), "urgent"));
       task.setStatus(TaskStatus.TODO);
       task.setPostponeCount(0);
+      task.setCreatedAt(batchNow);
+      task.setUpdatedAt(batchNow);
       detailsService.applyCreate(task, userId, item);
       Quadrant q = Quadrant.from(task.getImportant(), task.getUrgent());
       long currentMax =

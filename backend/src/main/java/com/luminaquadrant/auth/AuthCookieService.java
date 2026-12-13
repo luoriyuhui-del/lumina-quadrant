@@ -1,9 +1,12 @@
 package com.luminaquadrant.auth;
 
+import com.luminaquadrant.config.SecurityProperties;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
@@ -21,6 +24,25 @@ public class AuthCookieService {
   public static final String ACCESS_TOKEN_COOKIE = "lumina_access_token";
   public static final String CLIENT_TYPE_HEADER = "X-Lumina-Client-Type";
   private static final Duration COOKIE_MAX_AGE = Duration.ofDays(7);
+
+  private final SecurityProperties securityProperties;
+
+  @Autowired
+  public AuthCookieService(ObjectProvider<SecurityProperties> securityPropertiesProvider) {
+    this(
+        securityPropertiesProvider != null
+            ? securityPropertiesProvider.getIfAvailable(SecurityProperties::new)
+            : new SecurityProperties());
+  }
+
+  public AuthCookieService() {
+    this(new SecurityProperties());
+  }
+
+  public AuthCookieService(SecurityProperties securityProperties) {
+    this.securityProperties =
+        securityProperties != null ? securityProperties : new SecurityProperties();
+  }
 
   public void writeAccessCookie(
       HttpServletRequest request, HttpServletResponse response, String token) {
@@ -89,12 +111,15 @@ public class AuthCookieService {
     return true;
   }
 
-  private static boolean isSecureRequest(HttpServletRequest request) {
+  private boolean isSecureRequest(HttpServletRequest request) {
     if (request == null) {
       return false;
     }
     if (request.isSecure()) {
       return true;
+    }
+    if (!securityProperties.isTrustProxyHeaders()) {
+      return false;
     }
     String forwardedProto = request.getHeader("X-Forwarded-Proto");
     return StringUtils.hasText(forwardedProto)

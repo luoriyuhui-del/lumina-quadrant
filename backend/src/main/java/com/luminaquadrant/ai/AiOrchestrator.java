@@ -341,8 +341,16 @@ public class AiOrchestrator {
   }
 
   private static boolean isSupportedAudio(String filename, String contentType) {
-    String lowerMime = contentType == null ? "" : contentType.toLowerCase(Locale.ROOT);
-    if (lowerMime.startsWith("audio/") || lowerMime.equals("video/webm")) {
+    if (contentType != null && (contentType.indexOf('\r') >= 0 || contentType.indexOf('\n') >= 0)) {
+      return false;
+    }
+    if (filename != null && (filename.indexOf('\r') >= 0 || filename.indexOf('\n') >= 0)) {
+      return false;
+    }
+    String lowerMime =
+        contentType == null ? "" : contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+    if (lowerMime.matches("^[a-z0-9.+/-]{1,64}$")
+        && (lowerMime.startsWith("audio/") || lowerMime.equals("video/webm"))) {
       return true;
     }
     String lowerName = filename == null ? "" : filename.toLowerCase(Locale.ROOT);

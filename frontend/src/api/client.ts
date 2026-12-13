@@ -84,6 +84,8 @@ function notifyGlobalError(err: ApiError, silentToast: boolean) {
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000
 const AI_REQUEST_TIMEOUT_MS = 60_000
+const AI_STREAM_TOTAL_TIMEOUT_MS = 120_000
+const AI_STREAM_IDLE_TIMEOUT_MS = 45_000
 const inFlightMutations = new Map<string, Promise<unknown>>()
 
 export function generateIdempotencyKey(): string {
@@ -315,21 +317,70 @@ async function streamReview(
   path: string,
   date: string,
   callbacks: ReviewStreamCallbacks,
+  timeouts?: { totalMs?: number; idleMs?: number },
 ): Promise<void> {
+  const totalMs = timeouts?.totalMs ?? AI_STREAM_TOTAL_TIMEOUT_MS
+  const idleMs = timeouts?.idleMs ?? AI_STREAM_IDLE_TIMEOUT_MS
+  const timed = createTimedAbortSignal(callbacks.signal, totalMs)
+  let idleTimedOut = false
+  let idleTimer: ReturnType<typeof setTimeout> | null = null
+  const streamAbortController = new AbortController()
+
+  const forwardTimedAbort = () =>
+    streamAbortController.abort(timed.signal.reason)
+  if (timed.signal.aborted) {
+    streamAbortController.abort(timed.signal.reason)
+  } else {
+    timed.signal.addEventListener('abort', forwardTimedAbort, { once: true })
+  }
+
+  const clearIdleTimer = () => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer)
+      idleTimer = null
+    }
+  }
+  const resetIdleTimer = () => {
+    clearIdleTimer()
+    if (idleMs > 0) {
+      idleTimer = setTimeout(() => {
+        idleTimedOut = true
+        streamAbortController.abort()
+      }, idleMs)
+    }
+  }
+
   let response: Response
+  resetIdleTimer()
   try {
     response = await fetch(path, {
       method: 'POST',
       credentials: 'same-origin',
-      signal: callbacks.signal,
+      signal: streamAbortController.signal,
       headers: {
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
+        'X-Lumina-Client-Type': 'web',
       },
       body: JSON.stringify({ date }),
     })
   } catch (reason) {
-    if (reason instanceof DOMException && reason.name === 'AbortError') return
+    clearIdleTimer()
+    timed.cleanup()
+    timed.signal.removeEventListener('abort', forwardTimedAbort)
+    if (timed.didTimeout() || idleTimedOut) {
+      throw new ApiError(
+        408,
+        'REQUEST_TIMEOUT',
+        'AI 流式响应超时，请稍后重试。',
+      )
+    }
+    if (
+      callbacks.signal?.aborted ||
+      (reason instanceof DOMException && reason.name === 'AbortError')
+    ) {
+      return
+    }
     throw new ApiError(0, 'NETWORK_ERROR', '无法连接 AI 流式服务，请检查网络后重试。')
   }
 
@@ -338,6 +389,9 @@ async function streamReview(
     window.dispatchEvent(new Event('auth:unauthorized'))
   }
   if (!response.ok) {
+    clearIdleTimer()
+    timed.cleanup()
+    timed.signal.removeEventListener('abort', forwardTimedAbort)
     let error = {
       code: 'REQUEST_FAILED',
       message: 'AI 复盘生成失败，请稍后重试。',
@@ -358,6 +412,9 @@ async function streamReview(
 
   const reader = response.body?.getReader()
   if (!reader) {
+    clearIdleTimer()
+    timed.cleanup()
+    timed.signal.removeEventListener('abort', forwardTimedAbort)
     throw new ApiError(500, 'STREAM_UNSUPPORTED', '当前浏览器不支持流式读取。')
   }
 
@@ -392,10 +449,37 @@ async function streamReview(
     }
   }
 
+  const readChunkWithWatchdog = () =>
+    new Promise<ReadableStreamReadResult<Uint8Array>>((resolve, reject) => {
+      const onAbort = () => {
+        reader.cancel().catch(() => {})
+        reject(new DOMException('Stream aborted', 'AbortError'))
+      }
+      if (streamAbortController.signal.aborted) {
+        onAbort()
+        return
+      }
+      streamAbortController.signal.addEventListener('abort', onAbort, {
+        once: true,
+      })
+      reader.read().then(
+        (result) => {
+          streamAbortController.signal.removeEventListener('abort', onAbort)
+          resolve(result)
+        },
+        (err) => {
+          streamAbortController.signal.removeEventListener('abort', onAbort)
+          reject(err)
+        },
+      )
+    })
+
   try {
+    resetIdleTimer()
     while (true) {
-      const { value, done } = await reader.read()
+      const { value, done } = await readChunkWithWatchdog()
       if (done) break
+      resetIdleTimer()
       buffer += decoder.decode(value, { stream: true })
       const blocks = buffer.split(/\r?\n\r?\n/)
       buffer = blocks.pop() ?? ''
@@ -405,9 +489,24 @@ async function streamReview(
     }
     if (buffer.trim()) dispatchBlock(buffer)
   } catch (reason) {
-    if (reason instanceof DOMException && reason.name === 'AbortError') return
+    if (timed.didTimeout() || idleTimedOut) {
+      throw new ApiError(
+        408,
+        'REQUEST_TIMEOUT',
+        'AI 流式响应超时，请稍后重试。',
+      )
+    }
+    if (
+      callbacks.signal?.aborted ||
+      (reason instanceof DOMException && reason.name === 'AbortError')
+    ) {
+      return
+    }
     throw reason
   } finally {
+    clearIdleTimer()
+    timed.cleanup()
+    timed.signal.removeEventListener('abort', forwardTimedAbort)
     reader.releaseLock()
   }
 }
@@ -553,10 +652,16 @@ export const api = {
       timeoutMs: AI_REQUEST_TIMEOUT_MS,
       signal,
     }),
-  streamDailyReview: (date: string, callbacks: ReviewStreamCallbacks) =>
-    streamReview('/api/ai/reviews/daily/stream', date, callbacks),
-  streamWeeklyReview: (date: string, callbacks: ReviewStreamCallbacks) =>
-    streamReview('/api/ai/reviews/weekly/stream', date, callbacks),
+  streamDailyReview: (
+    date: string,
+    callbacks: ReviewStreamCallbacks,
+    timeouts?: { totalMs?: number; idleMs?: number },
+  ) => streamReview('/api/ai/reviews/daily/stream', date, callbacks, timeouts),
+  streamWeeklyReview: (
+    date: string,
+    callbacks: ReviewStreamCallbacks,
+    timeouts?: { totalMs?: number; idleMs?: number },
+  ) => streamReview('/api/ai/reviews/weekly/stream', date, callbacks, timeouts),
   getMorningBriefing: (date?: string, signal?: AbortSignal) => {
     const query = date ? `?date=${encodeURIComponent(date)}` : ''
     return request<MorningBriefing>(`/api/ai/morning-briefing${query}`, {

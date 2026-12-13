@@ -1,6 +1,7 @@
 package com.luminaquadrant.review;
 
 import com.luminaquadrant.auth.OwnerPrincipal;
+import jakarta.validation.Valid;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -33,7 +34,7 @@ public class WeeklyReviewController {
   public ResponseEntity<WeeklyReviewResponse> put(
       @AuthenticationPrincipal OwnerPrincipal principal,
       @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate weekStart,
-      @RequestBody UpsertWeeklyReviewRequest request) {
+      @Valid @RequestBody UpsertWeeklyReviewRequest request) {
     return ResponseEntity.ok(weeklyReviewService.put(principal.getId(), weekStart, request));
   }
 }

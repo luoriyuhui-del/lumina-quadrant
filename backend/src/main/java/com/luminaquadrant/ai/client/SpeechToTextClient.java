@@ -57,7 +57,7 @@ public class SpeechToTextClient {
 
     String boundary = "----LuminaVoiceBoundary" + UUID.randomUUID().toString().replace("-", "");
     String safeFilename = sanitizeFilename(filename);
-    String safeMime = StringUtils.hasText(contentType) ? contentType : "audio/webm";
+    String safeMime = sanitizeMimeType(contentType);
     byte[] multipartBody = buildMultipartBody(boundary, audioBytes, safeFilename, safeMime);
 
     HttpRequest request =
@@ -94,8 +94,7 @@ public class SpeechToTextClient {
     }
   }
 
-  private byte[] buildMultipartBody(
-      String boundary, byte[] audioBytes, String filename, String mimeType) {
+  byte[] buildMultipartBody(String boundary, byte[] audioBytes, String filename, String mimeType) {
     try {
       ByteArrayOutputStream out = new ByteArrayOutputStream(audioBytes.length + 512);
       writeField(out, boundary, "model", modelName());
@@ -140,5 +139,23 @@ public class SpeechToTextClient {
     }
     String clean = raw.replaceAll("[^a-zA-Z0-9._-]", "_");
     return clean.isBlank() ? "voice.webm" : clean;
+  }
+
+  public static String sanitizeMimeType(String raw) {
+    if (!StringUtils.hasText(raw)) {
+      return "audio/webm";
+    }
+    // 阻断 CRLF / 控制字符引起的 Multipart 头注入：仅保留主类型/子类型并做严格白名单校验
+    if (raw.indexOf('\r') >= 0 || raw.indexOf('\n') >= 0) {
+      return "audio/webm";
+    }
+    String base = raw.split(";", 2)[0].trim().toLowerCase();
+    if (!base.matches("^[a-z0-9.+/-]{1,64}$")) {
+      return "audio/webm";
+    }
+    if (base.startsWith("audio/") || "video/webm".equals(base)) {
+      return base;
+    }
+    return "audio/webm";
   }
 }

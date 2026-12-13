@@ -17,13 +17,13 @@ public record CreateTaskRequest(
     @NotNull(message = "必须指定任务是否紧急") Boolean urgent,
     LocalDate plannedDate,
     @Valid RepeatDetails repeat,
-    List<@Valid SubtaskDetails> subtasks,
+    @Size(max = 50, message = "子任务数量不能超过 50 项") List<@Valid SubtaskDetails> subtasks,
     @Min(value = 1, message = "预计耗时至少为 1 分钟") @Max(value = 1440, message = "预计耗时不能超过 1440 分钟")
         Integer estimateMinutes,
     @Valid ReminderDetails reminder,
     @Valid DueDetails due,
-    List<String> tags,
-    List<Long> dependsOn) {
+    @Size(max = 10, message = "标签最多 10 个") List<String> tags,
+    @Size(max = 50, message = "依赖任务数量不能超过 50 项") List<Long> dependsOn) {
 
   public CreateTaskRequest(
       String title, String notes, Boolean important, Boolean urgent, LocalDate plannedDate) {

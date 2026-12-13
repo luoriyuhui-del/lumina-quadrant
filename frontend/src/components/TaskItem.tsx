@@ -44,14 +44,12 @@ export function TaskItem({
   const { run: runOpenFocus } = useActionGuard(350)
   const [error, setError] = useState<string | null>(null)
   const [mountedAt] = useState(() => Date.now())
+  const createdMs = task.createdAt
+    ? new Date(task.createdAt).getTime()
+    : Number.NaN
   const stuckDays =
-    task.status === 'TODO'
-      ? Math.max(
-          0,
-          Math.floor(
-            (mountedAt - new Date(task.createdAt).getTime()) / 86_400_000,
-          ),
-        )
+    task.status === 'TODO' && Number.isFinite(createdMs)
+      ? Math.max(0, Math.floor((mountedAt - createdMs) / 86_400_000))
       : 0
   const completedSubtasks = task.subtasks.filter(
     (subtask) => subtask.done,

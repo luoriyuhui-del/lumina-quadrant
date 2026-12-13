@@ -24,6 +24,8 @@ public class UpdateTaskRequest {
   private Boolean urgent;
   private LocalDate plannedDate;
   @Valid private RepeatDetails repeat;
+
+  @Size(max = 50, message = "子任务数量不能超过 50 项")
   private List<@Valid SubtaskDetails> subtasks;
 
   @Min(value = 1, message = "预计耗时至少为 1 分钟")
@@ -32,8 +34,13 @@ public class UpdateTaskRequest {
 
   @Valid private ReminderDetails reminder;
   @Valid private DueDetails due;
+
+  @Size(max = 10, message = "标签最多 10 个")
   private List<String> tags;
+
+  @Size(max = 50, message = "依赖任务数量不能超过 50 项")
   private List<Long> dependsOn;
+
   private boolean titlePresent;
   private boolean notesPresent;
   private boolean firstStepPresent;

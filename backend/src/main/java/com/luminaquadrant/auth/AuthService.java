@@ -7,6 +7,7 @@ import com.luminaquadrant.common.api.ErrorCode;
 import com.luminaquadrant.task.TaskService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.UUID;
@@ -16,6 +17,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -127,6 +129,11 @@ public class AuthService {
       LoginRequest request,
       HttpServletRequest servletRequest,
       HttpServletResponse servletResponse) {
+    if (request.password() != null
+        && request.password().getBytes(StandardCharsets.UTF_8).length
+            > RegisterRequest.MAX_BCRYPT_UTF8_BYTES) {
+      throw new BadCredentialsException("Invalid credentials");
+    }
     Authentication authentication =
         authenticationManager.authenticate(
             UsernamePasswordAuthenticationToken.unauthenticated(
@@ -138,6 +145,11 @@ public class AuthService {
       RegisterRequest request,
       HttpServletRequest servletRequest,
       HttpServletResponse servletResponse) {
+    if (request.password() != null
+        && request.password().getBytes(StandardCharsets.UTF_8).length
+            > RegisterRequest.MAX_BCRYPT_UTF8_BYTES) {
+      throw new ApiException(ErrorCode.VALIDATION_FAILED, "密码 UTF-8 编码不能超过 72 字节（中文约 24 字以内）");
+    }
     String username = request.username().trim();
     Long count =
         userMapper.selectCount(

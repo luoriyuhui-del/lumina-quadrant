@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -72,6 +73,19 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(DuplicateKeyException.class)
   public ResponseEntity<ApiResponse<Void>> handleDuplicateKey(DuplicateKeyException exception) {
     return response(ErrorCode.CONFLICT);
+  }
+
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(
+      DataIntegrityViolationException exception) {
+    log.warn(
+        "Data integrity violation rejected as 400: {}",
+        exception.getMostSpecificCause().getMessage());
+    return response(
+        ErrorCode.INVALID_REQUEST.status(),
+        ErrorCode.INVALID_REQUEST.code(),
+        "请求数据超出存储限制或违反数据约束",
+        null);
   }
 
   @ExceptionHandler(BindException.class)

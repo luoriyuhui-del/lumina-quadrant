@@ -21,7 +21,8 @@ public interface TaskMapper extends BaseMapper<TaskEntity> {
         user_id, title, notes, first_step, important, urgent, planned_date,
         repeat_freq, series_key, estimate_minutes, reminder_preset,
         reminder_minutes_before, reminder_notify_at, due_preset, due_time,
-        sort_order, subtasks, tags, depends_on, status, postpone_count
+        sort_order, subtasks, tags, depends_on, status, postpone_count,
+        created_at, updated_at
       ) VALUES
       <foreach collection="list" item="t" separator=",">
         (
@@ -29,7 +30,8 @@ public interface TaskMapper extends BaseMapper<TaskEntity> {
           #{t.plannedDate}, #{t.repeatFreq}, #{t.seriesKey}, #{t.estimateMinutes},
           #{t.reminderPreset}, #{t.reminderMinutesBefore}, #{t.reminderNotifyAt},
           #{t.duePreset}, #{t.dueTime}, #{t.sortOrder}, #{t.subtasks}, #{t.tags},
-          #{t.dependsOn}, #{t.status}, #{t.postponeCount}
+          #{t.dependsOn}, #{t.status}, #{t.postponeCount},
+          #{t.createdAt}, #{t.updatedAt}
         )
       </foreach>
       </script>

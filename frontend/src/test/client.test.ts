@@ -130,4 +130,37 @@ describe('API client', () => {
       traceId: 'trace-998877',
     })
   })
+
+  it('aborts hung SSE review streams when idle timeout expires', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+        expect((init?.headers as Record<string, string>)['X-Lumina-Client-Type']).toBe(
+          'web',
+        )
+        const stream = new ReadableStream<Uint8Array>({
+          start() {
+            // 故意挂起不发送任何数据，模拟半开 TCP 连接
+          },
+        })
+        return Promise.resolve(
+          new Response(stream, {
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream' },
+          }),
+        )
+      }),
+    )
+
+    await expect(
+      api.streamDailyReview(
+        '2026-12-13',
+        {},
+        { totalMs: 300, idleMs: 60 },
+      ),
+    ).rejects.toMatchObject({
+      status: 408,
+      code: 'REQUEST_TIMEOUT',
+    })
+  })
 })

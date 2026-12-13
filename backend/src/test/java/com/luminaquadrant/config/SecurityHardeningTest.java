@@ -88,13 +88,19 @@ class SecurityHardeningTest {
             post("/api/auth/logout").header(HttpHeaders.ORIGIN, "https://evil.attacker.example"))
         .andExpect(status().isForbidden());
 
-    // 2. 伪造跨站 Referer 写请求被 SameOriginWriteFilter 精准拦截
+    // 2. 伪造跨站 Referer（即使同时伪造 X-Forwarded-Host）写请求也被 SameOriginWriteFilter 精准拦截
     mockMvc
         .perform(
             post("/api/auth/logout")
-                .header(HttpHeaders.REFERER, "https://evil.attacker.example/csrf.html"))
+                .header(HttpHeaders.REFERER, "https://evil.attacker.example/csrf.html")
+                .header("X-Forwarded-Host", "evil.attacker.example"))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value(403));
+
+    // 2.5 沙箱 iframe Origin: null 跨站写请求被精准拦截
+    mockMvc
+        .perform(post("/api/auth/logout").header(HttpHeaders.ORIGIN, "null"))
+        .andExpect(status().isForbidden());
 
     // 3. 合法白名单 Origin 放行
     mockMvc

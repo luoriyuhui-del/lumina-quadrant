@@ -3,6 +3,7 @@ package com.luminaquadrant.common.api;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +26,12 @@ class GlobalExceptionHandlerTest {
         handler.handleDuplicateKey(new DuplicateKeyException("dup"));
     assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     assertThat(duplicate.getBody().code()).isEqualTo(409);
+
+    ResponseEntity<ApiResponse<Void>> integrity =
+        handler.handleDataIntegrityViolation(
+            new DataIntegrityViolationException("Data too long for column"));
+    assertThat(integrity.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(integrity.getBody().code()).isEqualTo(400);
 
     ResponseEntity<ApiResponse<Void>> tooLarge =
         handler.handleMaxUploadSize(new MaxUploadSizeExceededException(3 * 1024 * 1024));

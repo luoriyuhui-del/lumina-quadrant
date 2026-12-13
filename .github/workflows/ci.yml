@@ -13,8 +13,34 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (Java 21 + Verify + JaCoCo + Spotless)
+    name: Backend (Java 21 + Real MySQL/Redis IT + JaCoCo + Spotless)
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          TZ: Asia/Shanghai
+          MYSQL_ROOT_PASSWORD: ci_root_password_2026
+          MYSQL_DATABASE: lumina_quadrant
+          MYSQL_USER: lumina
+          MYSQL_PASSWORD: ci_db_password_2026
+        ports:
+          - 3308:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci_root_password_2026 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+          --health-start-period=15s
+      redis:
+        image: redis:7.2-alpine
+        ports:
+          - 16380:6379
+        options: >-
+          --health-cmd="redis-cli ping | grep -q PONG"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
     steps:
       - uses: actions/checkout@v4
 
@@ -26,12 +52,21 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
-      - name: Run Maven verify, JaCoCo gate & Spotless check
+      - name: Run Maven verify (with zero-mock RealStackIntegrationTest), JaCoCo gate & Spotless check
         working-directory: backend
+        env:
+          LUMINA_DB_URL: jdbc:mysql://127.0.0.1:3308/lumina_quadrant?useUnicode=true&characterEncoding=utf8&connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&useSSL=false
+          LUMINA_DB_USERNAME: lumina
+          LUMINA_DB_PASSWORD: ci_db_password_2026
+          LUMINA_REDIS_HOST: 127.0.0.1
+          LUMINA_REDIS_PORT: 16380
+          LUMINA_REDIS_PASSWORD: ''
+          LUMINA_OWNER_USERNAME: ci_owner
+          LUMINA_OWNER_PASSWORD: ci_owner_password_2026
         run: |
           chmod +x mvnw
           for i in 1 2 3; do ./mvnw --version && break; sleep 3; done
-          ./mvnw -B verify
+          ./mvnw -B verify -Dlumina.real.it=true
 
   web-frontend:
     name: Web Frontend (Lint + Coverage + Build)

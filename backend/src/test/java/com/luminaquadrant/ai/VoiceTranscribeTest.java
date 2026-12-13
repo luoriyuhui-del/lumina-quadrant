@@ -61,6 +61,19 @@ class VoiceTranscribeTest {
     assertThatThrownBy(
             () ->
                 orchestrator.transcribeVoice(
+                    7L, false, "fake-audio".getBytes(), "a.webm", "audio/webm\r\nX-Injected: evil"))
+        .isInstanceOf(ApiException.class)
+        .extracting("code")
+        .isEqualTo("VOICE_AUDIO_UNSUPPORTED");
+
+    assertThat(SpeechToTextClient.sanitizeMimeType("audio/webm\r\nX-Injected: evil"))
+        .isEqualTo("audio/webm");
+    assertThat(SpeechToTextClient.sanitizeMimeType("audio/mp4; codecs=mp4a.40.2"))
+        .isEqualTo("audio/mp4");
+
+    assertThatThrownBy(
+            () ->
+                orchestrator.transcribeVoice(
                     7L, false, "fake-audio".getBytes(), "a.webm", "audio/webm"))
         .isInstanceOf(ApiException.class)
         .extracting("code")

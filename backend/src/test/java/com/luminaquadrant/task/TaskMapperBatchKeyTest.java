@@ -14,6 +14,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.Statement;
+import java.time.Instant;
 import java.util.List;
 import javax.sql.DataSource;
 import org.apache.ibatis.mapping.Environment;
@@ -61,6 +62,7 @@ class TaskMapperBatchKeyTest {
 
     SqlSessionFactory factory = new MybatisSqlSessionFactoryBuilder().build(config);
 
+    Instant now = Instant.parse("2026-12-13T08:00:00Z");
     TaskEntity first = new TaskEntity();
     first.setUserId(7L);
     first.setTitle("Batch task 1");
@@ -69,6 +71,8 @@ class TaskMapperBatchKeyTest {
     first.setSortOrder(1024L);
     first.setStatus(TaskStatus.TODO);
     first.setPostponeCount(0);
+    first.setCreatedAt(now);
+    first.setUpdatedAt(now);
 
     TaskEntity second = new TaskEntity();
     second.setUserId(7L);
@@ -78,6 +82,8 @@ class TaskMapperBatchKeyTest {
     second.setSortOrder(2048L);
     second.setStatus(TaskStatus.TODO);
     second.setPostponeCount(0);
+    second.setCreatedAt(now);
+    second.setUpdatedAt(now);
 
     List<TaskEntity> items = List.of(first, second);
     try (SqlSession session = factory.openSession(true)) {

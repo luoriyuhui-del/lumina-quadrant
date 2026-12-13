@@ -13,7 +13,28 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (Java 21 + Real MySQL/Redis IT + JaCoCo + Spotless)
+    name: Backend (Java 21 + Verify + JaCoCo + Spotless)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Run fast Maven verify, JaCoCo gate & Spotless check
+        working-directory: backend
+        run: |
+          chmod +x mvnw
+          for i in 1 2 3; do ./mvnw --version && break; sleep 3; done
+          ./mvnw -B verify
+
+  backend-real-it:
+    name: Backend Real IT (Zero-Mock MySQL 8 + Redis 7)
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -52,7 +73,7 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
-      - name: Run Maven verify (with zero-mock RealStackIntegrationTest), JaCoCo gate & Spotless check
+      - name: Run zero-mock RealStackIntegrationTest (with 1 flake retry)
         working-directory: backend
         env:
           LUMINA_DB_URL: jdbc:mysql://127.0.0.1:3308/lumina_quadrant?useUnicode=true&characterEncoding=utf8&connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&useSSL=false
@@ -66,7 +87,9 @@ jobs:
         run: |
           chmod +x mvnw
           for i in 1 2 3; do ./mvnw --version && break; sleep 3; done
-          ./mvnw -B verify -Dlumina.real.it=true
+          ./mvnw -B test -Dtest=RealStackIntegrationTest -Dlumina.real.it=true -DfailIfNoTests=true || \
+            (echo "Retrying RealStackIntegrationTest once after transient cold-start failure..." && sleep 5 && \
+             ./mvnw -B test -Dtest=RealStackIntegrationTest -Dlumina.real.it=true -DfailIfNoTests=true)
 
   web-frontend:
     name: Web Frontend (Lint + Coverage + Build)

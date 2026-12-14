@@ -343,4 +343,49 @@ describe('ReviewPage', () => {
     expect(confirmSpy).not.toHaveBeenCalled()
     confirmSpy.mockRestore()
   })
+
+  it('supports Save & Leave in the 3-button modal and keeps user on page if save fails', async () => {
+    vi.mocked(api.review).mockResolvedValue(review)
+    vi.mocked(api.weeklyReview).mockResolvedValue(weekly)
+    vi.mocked(api.saveReview)
+      .mockRejectedValueOnce(new Error('网络波动，请稍后重试'))
+      .mockResolvedValueOnce({
+        ...review,
+        exists: true,
+        wentWell: '离开前顺手保存',
+        createdAt: '2026-10-27T08:00:00Z',
+        updatedAt: '2026-10-27T08:00:00Z',
+      })
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/review?date=2026-10-27']}>
+        <Link to="/tasks">前往任务看板</Link>
+        <ToastViewport />
+        <Routes>
+          <Route path="/review" element={<ReviewPage />} />
+          <Route path="/tasks" element={<div>任务看板目标页</div>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const input = await screen.findByLabelText('做得好')
+    await user.type(input, '离开前顺手保存')
+
+    // First attempt fails -> stays on review page with data intact and error shown
+    await user.click(screen.getByRole('link', { name: '前往任务看板' }))
+    await user.click(await screen.findByRole('button', { name: '保存并离开' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '网络波动，请稍后重试',
+    )
+    expect(screen.queryByText('任务看板目标页')).not.toBeInTheDocument()
+    expect(input).toHaveValue('离开前顺手保存')
+
+    // Second attempt succeeds -> saves, pops success toast, and navigates cleanly
+    await user.click(screen.getByRole('link', { name: '前往任务看板' }))
+    await user.click(await screen.findByRole('button', { name: '保存并离开' }))
+    expect(await screen.findByText('任务看板目标页')).toBeVisible()
+    expect(await screen.findByText('每日复盘保存成功')).toBeVisible()
+    expect(api.saveReview).toHaveBeenCalledTimes(2)
+  })
 })

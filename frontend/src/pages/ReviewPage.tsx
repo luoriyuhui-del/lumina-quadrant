@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   type FormEvent,
@@ -230,7 +231,7 @@ export function ReviewPage() {
   const reload = mode === 'daily' ? dailyState.reload : weeklyState.reload
 
   const persistDaily = useCallback(
-    async (targetDate: string, snapshot: ReviewInput) => {
+    async (targetDate: string, snapshot: ReviewInput): Promise<boolean> => {
       setSaving(true)
       setSaveError(null)
       setMessage(null)
@@ -241,7 +242,7 @@ export function ReviewPage() {
           activeContextRef.current.mode !== 'daily' ||
           activeContextRef.current.date !== targetDate
         ) {
-          return
+          return true
         }
         const savedValue: ReviewInput = {
           wentWell: result.wentWell,
@@ -264,6 +265,7 @@ export function ReviewPage() {
         setJustSaved(true)
         if (justSavedTimerRef.current) clearTimeout(justSavedTimerRef.current)
         justSavedTimerRef.current = setTimeout(() => setJustSaved(false), 1100)
+        return true
       } catch (reason) {
         if (
           activeContextRef.current.mode === 'daily' &&
@@ -273,6 +275,7 @@ export function ReviewPage() {
             reason instanceof Error ? reason.message : '保存失败，请重试。',
           )
         }
+        return false
       } finally {
         setSaving(false)
       }
@@ -281,7 +284,10 @@ export function ReviewPage() {
   )
 
   const persistWeekly = useCallback(
-    async (targetWeekStart: string, snapshot: WeeklyReviewInput) => {
+    async (
+      targetWeekStart: string,
+      snapshot: WeeklyReviewInput,
+    ): Promise<boolean> => {
       setSaving(true)
       setSaveError(null)
       setMessage(null)
@@ -291,7 +297,7 @@ export function ReviewPage() {
           activeContextRef.current.mode !== 'weekly' ||
           activeContextRef.current.weekStart !== targetWeekStart
         ) {
-          return
+          return true
         }
         const savedValue: WeeklyReviewInput = {
           highlights: result.highlights,
@@ -313,6 +319,7 @@ export function ReviewPage() {
         setJustSaved(true)
         if (justSavedTimerRef.current) clearTimeout(justSavedTimerRef.current)
         justSavedTimerRef.current = setTimeout(() => setJustSaved(false), 1100)
+        return true
       } catch (reason) {
         if (
           activeContextRef.current.mode === 'weekly' &&
@@ -322,6 +329,7 @@ export function ReviewPage() {
             reason instanceof Error ? reason.message : '保存失败，请重试。',
           )
         }
+        return false
       } finally {
         setSaving(false)
       }
@@ -431,10 +439,11 @@ export function ReviewPage() {
     applyChangeDate(value)
   }
 
-  function handleConfirmLeave() {
-    const action = pendingLeave
-    setPendingLeave(null)
-    if (!action) return
+  function executeLeaveAction(action: PendingLeaveAction) {
+    if (justSavedTimerRef.current) {
+      clearTimeout(justSavedTimerRef.current)
+      justSavedTimerRef.current = null
+    }
     if (action.kind === 'navigate') {
       if (action.external) {
         window.location.assign(action.href)
@@ -448,6 +457,26 @@ export function ReviewPage() {
       return
     }
     applyChangeDate(action.value)
+  }
+
+  function handleDiscardAndLeave() {
+    if (saving) return
+    const action = pendingLeave
+    setPendingLeave(null)
+    if (!action) return
+    executeLeaveAction(action)
+  }
+
+  async function handleSaveAndLeave() {
+    const action = pendingLeave
+    if (!action || saving) return
+    const ok =
+      mode === 'daily'
+        ? await persistDaily(date, dailyForm)
+        : await persistWeekly(weekStart, weeklyForm)
+    setPendingLeave(null)
+    if (!ok) return
+    executeLeaveAction(action)
   }
 
   async function submitDaily(event: FormEvent) {
@@ -880,7 +909,7 @@ export function ReviewPage() {
         onClose={() => setClearConfirmOpen(false)}
       />
 
-      <ConfirmDialog
+      <UnsavedLeaveDialog
         open={pendingLeave !== null}
         title={
           pendingLeave?.kind === 'mode'
@@ -891,22 +920,129 @@ export function ReviewPage() {
         }
         detail={
           pendingLeave?.kind === 'mode'
-            ? '当前表单还有未保存的修改，切换每日/每周视图后这些修改将会丢失。'
+            ? '当前表单还有未保存的修改。你可以直接保存并切换，或放弃本次修改。'
             : pendingLeave?.kind === 'date'
-              ? '当前表单还有未保存的修改，切换日期后这些修改将会丢失。'
-              : '当前表单还有未保存的修改，离开当前页面后这些修改将会丢失。'
-        }
-        confirmLabel={
-          pendingLeave?.kind === 'navigate' ? '放弃并离开' : '放弃并切换'
+              ? '当前表单还有未保存的修改。你可以直接保存并切换，或放弃本次修改。'
+              : '当前表单还有未保存的修改。你可以直接保存并离开，或放弃本次修改。'
         }
         cancelLabel={
           pendingLeave?.kind === 'navigate' ? '留在此页' : '继续编辑'
         }
-        confirmVariant="danger"
-        onConfirm={handleConfirmLeave}
-        onClose={() => setPendingLeave(null)}
+        discardLabel={
+          pendingLeave?.kind === 'navigate' ? '放弃并离开' : '放弃并切换'
+        }
+        saveLabel={
+          pendingLeave?.kind === 'navigate' ? '保存并离开' : '保存并切换'
+        }
+        saving={saving}
+        onCancel={() => {
+          if (!saving) setPendingLeave(null)
+        }}
+        onDiscard={handleDiscardAndLeave}
+        onSaveAndLeave={handleSaveAndLeave}
       />
     </>
+  )
+}
+
+function UnsavedLeaveDialog({
+  open,
+  title,
+  detail,
+  cancelLabel,
+  discardLabel,
+  saveLabel,
+  saving,
+  onCancel,
+  onDiscard,
+  onSaveAndLeave,
+}: {
+  open: boolean
+  title: string
+  detail: string
+  cancelLabel: string
+  discardLabel: string
+  saveLabel: string
+  saving: boolean
+  onCancel: () => void
+  onDiscard: () => void
+  onSaveAndLeave: () => void | Promise<unknown>
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
+  const openRef = useRef(open)
+  const titleId = useId()
+
+  useEffect(() => {
+    openRef.current = open
+    const dialog = ref.current
+    if (!dialog) return
+    if (open) {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && !dialog.contains(active)) {
+        previousFocusRef.current = active
+      }
+      if (!dialog.open) {
+        if (typeof dialog.showModal === 'function') {
+          dialog.showModal()
+        } else {
+          dialog.setAttribute('open', '')
+        }
+      }
+    } else {
+      if (dialog.open || dialog.hasAttribute('open')) {
+        if (typeof dialog.close === 'function') {
+          dialog.close()
+        } else {
+          dialog.removeAttribute('open')
+        }
+      }
+      const target = previousFocusRef.current
+      previousFocusRef.current = null
+      if (target && target.isConnected) {
+        target.focus()
+      }
+    }
+  }, [open])
+
+  return (
+    <dialog
+      ref={ref}
+      className="dialog dialog--confirm"
+      onClose={() => {
+        if (openRef.current && !saving) {
+          onCancel()
+        }
+      }}
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!saving) onCancel()
+      }}
+      aria-labelledby={titleId}
+    >
+      {open && (
+        <>
+          <h2 id={titleId}>{title}</h2>
+          <p>{detail}</p>
+          <div className="dialog__actions review-leave-dialog__actions">
+            <Button onClick={onCancel} disabled={saving}>
+              {cancelLabel}
+            </Button>
+            <Button variant="danger" onClick={onDiscard} disabled={saving}>
+              {discardLabel}
+            </Button>
+            <Button
+              variant="primary"
+              loading={saving}
+              disabled={saving}
+              onClick={onSaveAndLeave}
+            >
+              {saveLabel}
+            </Button>
+          </div>
+        </>
+      )}
+    </dialog>
   )
 }
 

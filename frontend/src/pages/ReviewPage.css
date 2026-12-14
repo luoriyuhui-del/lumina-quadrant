@@ -70,6 +70,10 @@
   color: var(--color-error);
 }
 
+.review-leave-dialog__actions {
+  flex-wrap: wrap;
+}
+
 .statistics {
   padding: 16px;
   background: var(--color-paper-2);

@@ -55,9 +55,11 @@ const props = withDefaults(
   defineProps<{
     current: 'today' | 'quadrant' | 'review' | 'trends'
     defaultQuadrant?: Quadrant
+    beforeNavigate?: (path: string, key: string) => boolean
   }>(),
   {
     defaultQuadrant: 'Q2',
+    beforeNavigate: undefined,
   },
 )
 
@@ -75,6 +77,7 @@ const rightTabs = [
 
 function go(path: string, key: string) {
   if (key === props.current) return
+  if (props.beforeNavigate && !props.beforeNavigate(path, key)) return
   uni.reLaunch({ url: path })
 }
 </script>

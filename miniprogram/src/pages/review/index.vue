@@ -216,6 +216,13 @@
         <text class="autosave-text">{{ autoSaveLabel }}</text>
       </view>
 
+      <view v-if="clearedBackup" class="undo-strip">
+        <text class="undo-strip__text">已清空当前输入内容</text>
+        <view class="undo-strip__btn tap-scale" @tap="handleUndoClear">
+          <text>撤销恢复</text>
+        </view>
+      </view>
+
       <view class="review-action-row">
         <button
           class="pill-btn pill-btn--soft clear-btn tap-scale"
@@ -265,14 +272,46 @@
       </view>
     </view>
 
-    <CustomTabBar current="review" />
-    <AppOverlays @changed="load" />
+    <CustomTabBar current="review" :before-navigate="handleBeforeTabLeave" />
+    <AppOverlays @changed="handleOverlayChanged" />
+
+    <!-- 未保存离开 / 切换 3 按钮编辑部 Modal（同级遮罩分离，兼容微信小程序与 H5） -->
+    <view v-if="pendingLeave" class="leave-modal-wrap">
+      <view class="leave-modal-backdrop" @tap="cancelPendingLeave" />
+      <view class="leave-modal-card">
+        <text class="leave-modal__title">{{ leaveModalCopy.title }}</text>
+        <text class="leave-modal__desc">{{ leaveModalCopy.detail }}</text>
+        <view class="leave-modal__actions">
+          <button
+            class="pill-btn pill-btn--primary leave-modal__btn"
+            :disabled="saving"
+            @tap="handleSaveAndLeave"
+          >
+            {{ saving ? '正在保存…' : leaveModalCopy.saveLabel }}
+          </button>
+          <button
+            class="pill-btn pill-btn--soft leave-modal__btn leave-modal__btn--danger"
+            :disabled="saving"
+            @tap="handleDiscardAndLeave"
+          >
+            {{ leaveModalCopy.discardLabel }}
+          </button>
+          <button
+            class="pill-btn pill-btn--soft leave-modal__btn"
+            :disabled="saving"
+            @tap="cancelPendingLeave"
+          >
+            {{ leaveModalCopy.cancelLabel }}
+          </button>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { onHide, onShow } from '@dcloudio/uni-app'
+import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
 import { luminaApi } from '@/api/lumina'
 import type {
   DailyReview,
@@ -319,6 +358,22 @@ const historyOpen = ref(false)
 const historyLoading = ref(false)
 const recentReviews = ref<DailyReview[]>([])
 const isDateRestDay = ref(false)
+
+type PendingLeaveAction =
+  | { kind: 'mode'; nextMode: 'daily' | 'weekly' }
+  | { kind: 'date'; targetDate: string }
+  | { kind: 'tab'; path: string }
+
+interface ClearedBackup {
+  mode: 'daily' | 'weekly'
+  periodKey: string
+  values: Record<string, string>
+}
+
+const pendingLeave = ref<PendingLeaveAction | null>(null)
+const clearedBackup = ref<ClearedBackup | null>(null)
+let undoTimer: ReturnType<typeof setTimeout> | null = null
+let loadedPeriodId = ''
 
 const formValues = reactive<Record<string, string>>({
   wentWell: '',
@@ -421,6 +476,93 @@ const isSynced = computed(
   () => isSavedOnServer.value && !isDirty.value && autoSaveState.value !== 'error',
 )
 
+const activePeriodKey = computed(() =>
+  mode.value === 'daily' ? date.value : weekStart.value,
+)
+
+const leaveModalCopy = computed(() => {
+  const kind = pendingLeave.value?.kind
+  if (kind === 'mode') {
+    return {
+      title: '复盘尚未保存，确定切换视图吗？',
+      detail: '当前表单还有未保存的修改。你可以直接保存并切换，或放弃本次修改。',
+      saveLabel: '保存并切换',
+      discardLabel: '放弃并切换',
+      cancelLabel: '继续编辑',
+    }
+  }
+  if (kind === 'date') {
+    return {
+      title: '复盘尚未保存，确定切换日期吗？',
+      detail: '当前表单还有未保存的修改。你可以直接保存并切换，或放弃本次修改。',
+      saveLabel: '保存并切换',
+      discardLabel: '放弃并切换',
+      cancelLabel: '继续编辑',
+    }
+  }
+  return {
+    title: '复盘尚未保存，确定离开吗？',
+    detail: '当前表单还有未保存的修改。你可以直接保存并离开，或放弃本次修改。',
+    saveLabel: '保存并离开',
+    discardLabel: '放弃并离开',
+    cancelLabel: '留在此页',
+  }
+})
+
+function draftStorageKey(
+  targetMode: 'daily' | 'weekly' = mode.value,
+  targetPeriod: string = activePeriodKey.value,
+): string {
+  const uid = auth.user?.id ?? 'anon'
+  return `lumina_review_draft:${uid}:${targetMode}:${targetPeriod}`
+}
+
+function saveLocalDraft() {
+  try {
+    const payload: Record<string, string> = {}
+    for (const sec of activeSections.value) {
+      payload[sec.key] = formValues[sec.key] ?? ''
+    }
+    uni.setStorageSync(draftStorageKey(), JSON.stringify(payload))
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
+function clearLocalDraft(
+  targetMode: 'daily' | 'weekly' = mode.value,
+  targetPeriod: string = activePeriodKey.value,
+) {
+  try {
+    uni.removeStorageSync(draftStorageKey(targetMode, targetPeriod))
+  } catch {
+    /* ignore */
+  }
+}
+
+function readLocalDraft(
+  targetMode: 'daily' | 'weekly',
+  targetPeriod: string,
+): Record<string, string> | null {
+  try {
+    const raw = uni.getStorageSync(draftStorageKey(targetMode, targetPeriod))
+    if (typeof raw !== 'string' || !raw) return null
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object') return null
+    return parsed as Record<string, string>
+  } catch {
+    return null
+  }
+}
+
+function clearUndoBackup() {
+  clearedBackup.value = null
+  if (undoTimer !== null) {
+    clearTimeout(undoTimer)
+    undoTimer = null
+  }
+}
+
 const autoSaveLabel = computed(() => {
   if (saving.value) return '正在保存…'
   if (autoSaveState.value === 'error') return '保存失败，请点击下方按钮重试'
@@ -432,6 +574,7 @@ const autoSaveLabel = computed(() => {
 })
 
 function onFieldInput() {
+  clearUndoBackup()
   autoSaveState.value = isDirty.value ? 'pending' : 'idle'
 }
 
@@ -447,53 +590,188 @@ function resetStreamState() {
   })
 }
 
-async function load() {
+async function load(forceReset = false) {
   const ok = await auth.ensureAuthenticated()
   if (!ok) return
-  resetStreamState()
-  autoSaveState.value = 'idle'
-  if (mode.value === 'daily') {
+  const targetMode = mode.value
+  const targetPeriod = targetMode === 'daily' ? date.value : weekStart.value
+  const periodId = `${targetMode}:${targetPeriod}`
+  const preserveUnsaved = !forceReset && loadedPeriodId === periodId && isDirty.value
+
+  if (!preserveUnsaved) {
+    clearUndoBackup()
+    resetStreamState()
+    autoSaveState.value = 'idle'
+  }
+
+  if (targetMode === 'daily') {
     const [res, rest] = await Promise.all([
       luminaApi.dailyReview(date.value),
       luminaApi.restDay(date.value).catch(() => null),
     ])
+    if (mode.value !== 'daily' || date.value !== targetPeriod) return
     dailyData.value = res
     isDateRestDay.value = Boolean(rest?.active)
-    formValues.wentWell = res.wentWell ?? ''
-    formValues.obstacles = res.obstacles ?? ''
-    formValues.tomorrowImprovement = res.tomorrowImprovement ?? ''
-    savedSnapshot.wentWell = formValues.wentWell
-    savedSnapshot.obstacles = formValues.obstacles
-    savedSnapshot.tomorrowImprovement = formValues.tomorrowImprovement
+    savedSnapshot.wentWell = res.wentWell ?? ''
+    savedSnapshot.obstacles = res.obstacles ?? ''
+    savedSnapshot.tomorrowImprovement = res.tomorrowImprovement ?? ''
+    if (!preserveUnsaved) {
+      formValues.wentWell = savedSnapshot.wentWell
+      formValues.obstacles = savedSnapshot.obstacles
+      formValues.tomorrowImprovement = savedSnapshot.tomorrowImprovement
+    }
   } else {
     const res = await luminaApi.weeklyReview(weekStart.value)
+    if (mode.value !== 'weekly' || weekStart.value !== targetPeriod) return
     weeklyData.value = res
-    formValues.highlights = res.highlights ?? ''
-    formValues.blockers = res.blockers ?? ''
-    formValues.nextWeekFocus = res.nextWeekFocus ?? ''
-    savedSnapshot.highlights = formValues.highlights
-    savedSnapshot.blockers = formValues.blockers
-    savedSnapshot.nextWeekFocus = formValues.nextWeekFocus
+    savedSnapshot.highlights = res.highlights ?? ''
+    savedSnapshot.blockers = res.blockers ?? ''
+    savedSnapshot.nextWeekFocus = res.nextWeekFocus ?? ''
+    if (!preserveUnsaved) {
+      formValues.highlights = savedSnapshot.highlights
+      formValues.blockers = savedSnapshot.blockers
+      formValues.nextWeekFocus = savedSnapshot.nextWeekFocus
+    }
+  }
+
+  loadedPeriodId = periodId
+
+  // 若先前因切后台 / 返回键暂存了未提交草稿，切回同日/同周时自动无损恢复
+  if (!preserveUnsaved) {
+    const draft = readLocalDraft(targetMode, targetPeriod)
+    if (draft) {
+      const sections = targetMode === 'daily' ? dailySections : weeklySections
+      const differsFromServer = sections.some(
+        (s) => (draft[s.key] ?? '').trim() !== (savedSnapshot[s.key] ?? '').trim(),
+      )
+      if (differsFromServer) {
+        for (const s of sections) {
+          formValues[s.key] = draft[s.key] ?? ''
+        }
+        autoSaveState.value = 'pending'
+        uni.showToast({ title: '已恢复未保存的复盘草稿', icon: 'none' })
+      } else {
+        clearLocalDraft(targetMode, targetPeriod)
+      }
+    }
   }
 }
 
+function handleOverlayChanged() {
+  void load(false)
+}
+
+// #ifdef H5
+function onWindowBeforeUnload(event: BeforeUnloadEvent) {
+  if (isDirty.value) {
+    saveLocalDraft()
+    event.preventDefault()
+  }
+}
+// #endif
+
 onShow(() => {
-  void load()
+  // #ifdef H5
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', onWindowBeforeUnload)
+  }
+  // #endif
+  void load(false)
 })
 
 onHide(() => {
+  // #ifdef H5
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('beforeunload', onWindowBeforeUnload)
+  }
+  // #endif
+  if (isDirty.value) {
+    saveLocalDraft()
+  } else {
+    clearLocalDraft()
+  }
   abortStream?.()
 })
 
+onUnload(() => {
+  // #ifdef H5
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('beforeunload', onWindowBeforeUnload)
+  }
+  // #endif
+  clearUndoBackup()
+  if (isDirty.value) {
+    saveLocalDraft()
+  }
+  abortStream?.()
+})
+
+function executeLeaveAction(action: PendingLeaveAction) {
+  clearUndoBackup()
+  if (action.kind === 'mode') {
+    mode.value = action.nextMode
+    void load(true)
+    return
+  }
+  if (action.kind === 'date') {
+    date.value = action.targetDate
+    historyOpen.value = false
+    void load(true)
+    return
+  }
+  uni.reLaunch({ url: action.path })
+}
+
+function cancelPendingLeave() {
+  if (saving.value) return
+  pendingLeave.value = null
+}
+
+function handleDiscardAndLeave() {
+  if (saving.value) return
+  const action = pendingLeave.value
+  pendingLeave.value = null
+  if (!action) return
+  clearLocalDraft()
+  executeLeaveAction(action)
+}
+
+async function handleSaveAndLeave() {
+  const action = pendingLeave.value
+  if (!action || saving.value) return
+  const ok = await persistReview()
+  pendingLeave.value = null
+  if (!ok) return
+  executeLeaveAction(action)
+}
+
+function handleBeforeTabLeave(path: string): boolean {
+  if (!isDirty.value) {
+    clearLocalDraft()
+    return true
+  }
+  pendingLeave.value = { kind: 'tab', path }
+  return false
+}
+
 function switchMode(next: 'daily' | 'weekly') {
   if (mode.value === next) return
+  if (isDirty.value) {
+    pendingLeave.value = { kind: 'mode', nextMode: next }
+    return
+  }
   mode.value = next
-  void load()
+  void load(true)
 }
 
 const stepDate = throttle((dir: -1 | 1) => {
-  date.value = shiftDate(date.value, mode.value === 'daily' ? dir : dir * 7)
-  void load()
+  const targetDate = shiftDate(date.value, mode.value === 'daily' ? dir : dir * 7)
+  if (isDirty.value) {
+    pendingLeave.value = { kind: 'date', targetDate }
+    return
+  }
+  date.value = targetDate
+  void load(true)
 }, 350)
 
 async function toggleHistoryDeck() {
@@ -513,9 +791,17 @@ async function toggleHistoryDeck() {
 }
 
 function jumpToReviewDate(item: DailyReview) {
+  if (item.date === date.value) {
+    historyOpen.value = false
+    return
+  }
+  if (isDirty.value) {
+    pendingLeave.value = { kind: 'date', targetDate: item.date }
+    return
+  }
   date.value = item.date
   historyOpen.value = false
-  void load()
+  void load(true)
 }
 
 function buildCurrentMd(): { filename: string; content: string } | null {
@@ -661,14 +947,18 @@ async function adoptSuggested(task: SuggestedActionTask) {
   }
 }
 
-async function persistReview() {
-  if (saving.value || isSynced.value) {
-    return
+async function persistReview(): Promise<boolean> {
+  if (saving.value) {
+    return false
+  }
+  if (isSynced.value) {
+    return true
   }
 
   const targetMode = mode.value
   const targetDate = date.value
   const targetWeekStart = weekStart.value
+  const targetPeriod = targetMode === 'daily' ? targetDate : targetWeekStart
   const payload =
     targetMode === 'daily'
       ? {
@@ -690,7 +980,8 @@ async function persistReview() {
         targetDate,
         payload as { wentWell: string | null; obstacles: string | null; tomorrowImprovement: string | null },
       )
-      if (mode.value !== 'daily' || date.value !== targetDate) return
+      clearLocalDraft('daily', targetDate)
+      if (mode.value !== 'daily' || date.value !== targetDate) return true
       dailyData.value = res
       savedSnapshot.wentWell = res.wentWell ?? ''
       savedSnapshot.obstacles = res.obstacles ?? ''
@@ -700,21 +991,26 @@ async function persistReview() {
         targetWeekStart,
         payload as { highlights: string | null; blockers: string | null; nextWeekFocus: string | null },
       )
-      if (mode.value !== 'weekly' || weekStart.value !== targetWeekStart) return
+      clearLocalDraft('weekly', targetWeekStart)
+      if (mode.value !== 'weekly' || weekStart.value !== targetWeekStart) return true
       weeklyData.value = res
       savedSnapshot.highlights = res.highlights ?? ''
       savedSnapshot.blockers = res.blockers ?? ''
       savedSnapshot.nextWeekFocus = res.nextWeekFocus ?? ''
     }
+    clearUndoBackup()
+    clearLocalDraft(targetMode, targetPeriod)
     lastSavedAt.value = formatClockTime()
     autoSaveState.value = 'saved'
     uni.showToast({
       title: targetMode === 'daily' ? '每日复盘保存成功' : '每周复盘保存成功',
       icon: 'success',
     })
+    return true
   } catch (err) {
     autoSaveState.value = 'error'
     uni.showToast({ title: err instanceof Error ? err.message : '保存失败', icon: 'none' })
+    return false
   } finally {
     saving.value = false
   }
@@ -724,19 +1020,43 @@ function handleClearForm() {
   if (!hasManualText.value || saving.value) return
   uni.showModal({
     title: mode.value === 'daily' ? '清空当前复盘内容？' : '清空当前周复盘内容？',
-    content: '将清空本页三项输入内容，清空后可重新填写或点击保存同步。',
+    content: '将清空本页三项输入内容，清空后可点击撤销恢复或重新填写。',
     confirmText: '确认清空',
     cancelText: '保留内容',
     confirmColor: '#c2524c',
     success: (res) => {
       if (!res.confirm) return
+      const backupValues: Record<string, string> = {}
       for (const sec of activeSections.value) {
+        backupValues[sec.key] = formValues[sec.key] ?? ''
         formValues[sec.key] = ''
       }
+      clearLocalDraft()
+      clearUndoBackup()
+      clearedBackup.value = {
+        mode: mode.value,
+        periodKey: activePeriodKey.value,
+        values: backupValues,
+      }
+      undoTimer = setTimeout(() => {
+        clearedBackup.value = null
+        undoTimer = null
+      }, 6000)
       autoSaveState.value = isDirty.value ? 'pending' : 'idle'
-      uni.showToast({ title: '已清空当前内容', icon: 'none' })
     },
   })
+}
+
+function handleUndoClear() {
+  const backup = clearedBackup.value
+  clearUndoBackup()
+  if (!backup) return
+  if (backup.mode !== mode.value || backup.periodKey !== activePeriodKey.value) return
+  for (const [key, val] of Object.entries(backup.values)) {
+    formValues[key] = val
+  }
+  autoSaveState.value = isDirty.value ? 'pending' : 'idle'
+  uni.showToast({ title: '已恢复清空前的复盘内容', icon: 'none' })
 }
 
 const handleManualSave = throttle(() => {
@@ -1160,6 +1480,94 @@ const handleManualSave = throttle(() => {
 
 .clear-btn[disabled] {
   opacity: 0.45;
+}
+
+.undo-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-card);
+  background: var(--bg-card);
+  border: 1px solid var(--border-hair);
+  border-left: 2.5px solid var(--brand);
+}
+
+.undo-strip__text {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.undo-strip__btn {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.leave-modal-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.leave-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 18, 16, 0.56);
+}
+
+.leave-modal-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 340px;
+  padding: 20px 18px 16px;
+  border-radius: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-hair);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.leave-modal__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.leave-modal__desc {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.leave-modal__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.leave-modal__btn {
+  width: 100%;
+  min-height: 42px;
+  font-size: 13.5px;
+}
+
+.leave-modal__btn--danger {
+  color: #c2524c;
 }
 
 .export-row {

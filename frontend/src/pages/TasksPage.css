@@ -153,11 +153,14 @@
 
 .matrix {
   flex: 1;
-  /* 按行自适应内容高度，配合象限卡片 max-height 内滚，避免单格任务过多把上下两排一起拉成巨无霸 */
+  /* 四个象限始终保持 2×2 等宽等高，单格任务超出时在 .quadrant__content 内部独立滚动 */
   min-height: 0;
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: 22px minmax(220px, auto) minmax(220px, auto);
+  grid-template-rows: 22px repeat(
+      2,
+      clamp(276px, calc((100dvh - 350px) / 2), 460px)
+    );
   gap: 14px;
   padding-bottom: 10px;
 }

@@ -85,6 +85,10 @@ export function AiReviewPanel({
         onDone: (finalResult) => {
           setResult(finalResult)
           setSections(finalResult.sections)
+          toast.ai(
+            mode === 'daily' ? '今日 AI 复盘草稿已生成' : '本周 AI 复盘草稿已生成',
+            '可预览并一键填入下方复盘表单',
+          )
         },
       })
     } catch (reason) {
@@ -222,7 +226,7 @@ export function AiReviewPanel({
               variant="primary"
               onClick={() => {
                 onApply(sections, 'replace')
-                toast.ai('已填入复盘表单', '可继续润色并自动保存')
+                toast.ai('已填入复盘表单', '可继续润色后点击保存复盘')
               }}
             >
               <Check size={14} aria-hidden="true" />

@@ -216,24 +216,41 @@
         <text class="autosave-text">{{ autoSaveLabel }}</text>
       </view>
 
-      <MorphBtn
-        variant="primary"
-        :status="
-          saving
-            ? 'loading'
-            : autoSaveState === 'error'
-              ? 'error'
-              : autoSaveState === 'saved'
-                ? 'success'
-                : 'idle'
-        "
-        loading-label="正在保存…"
-        success-label="已保存"
-        :disabled="autoSaving"
-        @tap="handleManualSave"
-      >
-        {{ mode === 'daily' ? '立即保存今日复盘' : '立即保存本周复盘' }}
-      </MorphBtn>
+      <view class="review-action-row">
+        <button
+          class="pill-btn pill-btn--soft clear-btn tap-scale"
+          :disabled="!hasManualText || saving"
+          @tap="handleClearForm"
+        >
+          清空内容
+        </button>
+        <view class="review-action-row__main">
+          <MorphBtn
+            :variant="isSynced && autoSaveState !== 'saved' ? 'soft' : 'primary'"
+            :status="
+              saving
+                ? 'loading'
+                : autoSaveState === 'error'
+                  ? 'error'
+                  : autoSaveState === 'saved' && !isDirty
+                    ? 'success'
+                    : 'idle'
+            "
+            loading-label="正在保存…"
+            success-label="已保存"
+            :disabled="isSynced"
+            @tap="handleManualSave"
+          >
+            {{
+              isSynced
+                ? '已保存'
+                : mode === 'daily'
+                  ? '保存今日复盘'
+                  : '保存本周复盘'
+            }}
+          </MorphBtn>
+        </view>
+      </view>
 
       <!-- Obsidian Markdown 数据主权导出 -->
       <view class="export-row">
@@ -275,7 +292,7 @@ import {
   todayInShanghai,
   weekStartOf,
 } from '@/utils/dates'
-import { debounce, formatClockTime, throttle } from '@/utils/timing'
+import { formatClockTime, throttle } from '@/utils/timing'
 import {
   buildDailyReviewMd,
   buildWeeklyReviewMd,
@@ -296,7 +313,6 @@ const date = ref(todayInShanghai())
 const dailyData = ref<DailyReview | null>(null)
 const weeklyData = ref<WeeklyReview | null>(null)
 const saving = ref(false)
-const autoSaving = ref(false)
 const autoSaveState = ref<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle')
 const lastSavedAt = ref('')
 const historyOpen = ref(false)
@@ -395,28 +411,28 @@ const isDirty = computed(() =>
   ),
 )
 
+const isSavedOnServer = computed(() =>
+  mode.value === 'daily'
+    ? Boolean(dailyData.value?.exists)
+    : Boolean(weeklyData.value?.exists),
+)
+
+const isSynced = computed(
+  () => isSavedOnServer.value && !isDirty.value && autoSaveState.value !== 'error',
+)
+
 const autoSaveLabel = computed(() => {
-  if (autoSaveState.value === 'saving' || autoSaving.value) return '正在自动保存…'
-  if (autoSaveState.value === 'error') return '自动保存失败，请点击下方按钮重试'
-  if (isDirty.value) return '有未保存修改，停笔后将自动保存…'
+  if (saving.value) return '正在保存…'
+  if (autoSaveState.value === 'error') return '保存失败，请点击下方按钮重试'
+  if (isDirty.value) return '有未保存修改，写完后请点击保存'
   if (autoSaveState.value === 'saved' && lastSavedAt.value) {
-    return `已于 ${lastSavedAt.value} 自动同步`
+    return `已于 ${lastSavedAt.value} 保存`
   }
-  return '支持停笔自动保存'
+  return isSavedOnServer.value ? '当前内容已与服务器同步' : '写完后点击下方按钮保存'
 })
 
-const debouncedAutoSave = debounce(() => {
-  void persistReview(true)
-}, 1200)
-
 function onFieldInput() {
-  if (isDirty.value) {
-    autoSaveState.value = 'pending'
-    debouncedAutoSave()
-  } else {
-    debouncedAutoSave.cancel()
-    autoSaveState.value = 'idle'
-  }
+  autoSaveState.value = isDirty.value ? 'pending' : 'idle'
 }
 
 function resetStreamState() {
@@ -434,7 +450,6 @@ function resetStreamState() {
 async function load() {
   const ok = await auth.ensureAuthenticated()
   if (!ok) return
-  debouncedAutoSave.cancel()
   resetStreamState()
   autoSaveState.value = 'idle'
   if (mode.value === 'daily') {
@@ -467,23 +482,16 @@ onShow(() => {
 })
 
 onHide(() => {
-  if (isDirty.value) {
-    debouncedAutoSave.flush()
-  } else {
-    debouncedAutoSave.cancel()
-  }
   abortStream?.()
 })
 
 function switchMode(next: 'daily' | 'weekly') {
   if (mode.value === next) return
-  debouncedAutoSave.cancel()
   mode.value = next
   void load()
 }
 
 const stepDate = throttle((dir: -1 | 1) => {
-  debouncedAutoSave.cancel()
   date.value = shiftDate(date.value, mode.value === 'daily' ? dir : dir * 7)
   void load()
 }, 350)
@@ -505,7 +513,6 @@ async function toggleHistoryDeck() {
 }
 
 function jumpToReviewDate(item: DailyReview) {
-  debouncedAutoSave.cancel()
   date.value = item.date
   historyOpen.value = false
   void load()
@@ -582,6 +589,7 @@ async function startStream() {
             Object.entries(res.sections).forEach(([k, v]) => {
               streamSections[k] = v
             })
+            uni.showToast({ title: 'AI 复盘草稿已生成', icon: 'none' })
           },
         })
       : luminaApi.streamWeeklyReview(target, {
@@ -596,6 +604,7 @@ async function startStream() {
             Object.entries(res.sections).forEach(([k, v]) => {
               streamSections[k] = v
             })
+            uni.showToast({ title: 'AI 周复盘草稿已生成', icon: 'none' })
           },
         })
 
@@ -627,7 +636,7 @@ function applyDraft(strategy: 'replace' | 'append') {
       formValues[sec.key] = incoming
     }
   }
-  uni.showToast({ title: '已填入表单，将自动保存', icon: 'none' })
+  uni.showToast({ title: '已填入表单，确认后点击保存', icon: 'none' })
   onFieldInput()
 }
 
@@ -652,18 +661,8 @@ async function adoptSuggested(task: SuggestedActionTask) {
   }
 }
 
-let pendingResave = false
-let pendingResaveManual = false
-
-async function persistReview(isAuto: boolean) {
-  if (saving.value || autoSaving.value) {
-    // 在途保存期间收到新的保存/onHide flush 请求，不静默丢弃，等本次结束后补发一次
-    pendingResave = true
-    if (!isAuto) pendingResaveManual = true
-    return
-  }
-  if (isAuto && !isDirty.value) {
-    autoSaveState.value = 'idle'
+async function persistReview() {
+  if (saving.value || isSynced.value) {
     return
   }
 
@@ -683,12 +682,7 @@ async function persistReview(isAuto: boolean) {
           nextWeekFocus: formValues.nextWeekFocus.trim() || null,
         }
 
-  if (isAuto) {
-    autoSaving.value = true
-    autoSaveState.value = 'saving'
-  } else {
-    saving.value = true
-  }
+  saving.value = true
 
   try {
     if (targetMode === 'daily') {
@@ -714,31 +708,39 @@ async function persistReview(isAuto: boolean) {
     }
     lastSavedAt.value = formatClockTime()
     autoSaveState.value = 'saved'
-    if (!isAuto) {
-      uni.showToast({ title: '复盘已保存', icon: 'none' })
-    }
+    uni.showToast({
+      title: targetMode === 'daily' ? '每日复盘保存成功' : '每周复盘保存成功',
+      icon: 'success',
+    })
   } catch (err) {
     autoSaveState.value = 'error'
-    if (!isAuto) {
-      uni.showToast({ title: err instanceof Error ? err.message : '保存失败', icon: 'none' })
-    }
+    uni.showToast({ title: err instanceof Error ? err.message : '保存失败', icon: 'none' })
   } finally {
-    if (isAuto) autoSaving.value = false
-    else saving.value = false
-    if (pendingResave) {
-      const shouldBeManual = pendingResaveManual
-      pendingResave = false
-      pendingResaveManual = false
-      if (isDirty.value || shouldBeManual) {
-        void persistReview(!shouldBeManual)
-      }
-    }
+    saving.value = false
   }
 }
 
+function handleClearForm() {
+  if (!hasManualText.value || saving.value) return
+  uni.showModal({
+    title: mode.value === 'daily' ? '清空当前复盘内容？' : '清空当前周复盘内容？',
+    content: '将清空本页三项输入内容，清空后可重新填写或点击保存同步。',
+    confirmText: '确认清空',
+    cancelText: '保留内容',
+    confirmColor: '#c2524c',
+    success: (res) => {
+      if (!res.confirm) return
+      for (const sec of activeSections.value) {
+        formValues[sec.key] = ''
+      }
+      autoSaveState.value = isDirty.value ? 'pending' : 'idle'
+      uni.showToast({ title: '已清空当前内容', icon: 'none' })
+    },
+  })
+}
+
 const handleManualSave = throttle(() => {
-  debouncedAutoSave.cancel()
-  void persistReview(false)
+  void persistReview()
 }, 500)
 </script>
 
@@ -1135,6 +1137,29 @@ const handleManualSave = throttle(() => {
 .history-card__go {
   color: var(--brand);
   font-weight: 600;
+}
+
+.review-action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.review-action-row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.clear-btn {
+  flex: none;
+  min-height: 46px;
+  padding: 0 16px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.clear-btn[disabled] {
+  opacity: 0.45;
 }
 
 .export-row {
